@@ -68,22 +68,53 @@ Wystarczy aktywować środowisko (`source .venv/bin/activate`, na Windows
 `.venv\Scripts\Activate.ps1`). Wyjście z venv: `deactivate`.
 Po zmianie `requirements.txt` uruchom ponownie `pip install -r requirements.txt`.
 
+## Uruchomienie `main.py`
+
+```bash
+python main.py "Oblicz pochodną funkcji f(x) = x^2 * sin(x)"   # nowa sesja
+python main.py                                                 # zapyta o zadanie
+python main.py --session session-1a2b3c4d                      # wznowienie sesji
+```
+
+### Scenariusze testowe
+
+Diagnosta, Doradca i Weryfikator to na razie zaślepki sterowane słowami
+w treści próby:
+
+| Wpisz jako próbę | Ścieżka w grafie |
+|---|---|
+| `liczę pochodną` | wskazówka zatwierdzona |
+| `nie wiem` | prośba o doprecyzowanie |
+| `rozwiązane` | podsumowanie i koniec |
+| `poza kursem` | błąd i koniec |
+| `odrzuć` | jedno odrzucenie, potem zatwierdzenie |
+| `zawsze odrzuć` | limit 3 odrzuceń, błąd i koniec |
+
+### Graf (diagram choreografii)
+
+```mermaid
+graph TD
+    START --> start_session --> handle_attempt --> analyze_attempt
+    analyze_attempt -->|próba niejasna| request_clarification
+    request_clarification -->|doprecyzowano| analyze_attempt
+    analyze_attempt -->|rozwiązane zadanie| prepare_summary --> deliver_summary --> END
+    analyze_attempt -->|brak materiałów / błąd| report_error --> deliver_error --> END
+    analyze_attempt -->|wymagana wskazówka| write_hint --> verify_hint
+    verify_hint -->|niezatwierdzono| write_hint
+    verify_hint -->|limit odrzuceń| report_error
+    verify_hint -->|zatwierdzono| forward_hint --> deliver_hint
+    deliver_hint -->|kolejna próba / następna wskazówka| handle_attempt
+```
+
+Przy prośbie o następną wskazówkę węzeł `analyze_attempt` nie wywołuje
+Diagnosty, tylko podnosi poziom pomocy.
+
 ## Podział modeli (darmowe limity API)
 
 | Zadanie | Dostawca | Domyślny model | Zmienna w `.env` |
 |---|---|---|---|
 | OCR zdjęć (tylko `InterfaceAgent`) | Google Gemini | `gemini-3.5-flash-lite` | `GEMINI_OCR_MODEL` |
 | Diagnoza, wskazówki, weryfikacja | Groq | `openai/gpt-oss-120b` | `GROQ_TEXT_MODEL` |
-
-Zasady:
-
-- Gemini używamy wyłącznie do OCR. Dalej w grafie przekazywany jest już tylko tekst.
-- Nazwy modeli czytamy ze zmiennych środowiskowych, bez wpisywania ich na sztywno w kodzie.
-- Dostępność modeli i limity się zmieniają. Aktualne wartości:
-  [Gemini](https://ai.google.dev/gemini-api/docs/pricing),
-  [limity Groq](https://console.groq.com/docs/rate-limits),
-  [wycofywane modele Groq](https://console.groq.com/docs/deprecations).
-- Błąd `429` oznacza przekroczenie limitu – trzeba odczekać i ponowić zapytanie.
 
 ## Interfejs
 
