@@ -7,10 +7,9 @@ komunikacji do pokazania na obronie.
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 
 class Performative(StrEnum):
@@ -47,7 +46,7 @@ class ACLMessage(BaseModel):
     receiver: AgentName
     protocol: str = Field(description="Nazwa protokołu, np. 'fipa-request', 'fipa-query'.")
     conversation_id: str = Field(description="Identyfikator rozmowy; zwykle session_id.")
-    content: dict[str, Any] | str = Field(default_factory=dict)
+    content: dict[str, JsonValue] | str = Field(default_factory=dict)
     message_id: str = Field(default_factory=lambda: uuid4().hex)
     in_reply_to: str | None = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -55,7 +54,7 @@ class ACLMessage(BaseModel):
     def reply(
         self,
         performative: Performative,
-        content: dict[str, Any] | str | None = None,
+        content: dict[str, JsonValue] | str | None = None,
     ) -> "ACLMessage":
         """Odpowiedź w tej samej rozmowie, z zamienionym nadawcą i odbiorcą."""
         return ACLMessage(
