@@ -12,7 +12,7 @@ from typing import Annotated, TypedDict
 from pydantic import BaseModel, Field
 
 from src.schemas.fipa_acl import ACLMessage
-from src.schemas.outputs import AttemptStatus, DiagnosisResult, HelpLevel, HintDraft
+from src.schemas.outputs import AttemptStatus, DiagnosisResult, HelpLevel, HintDraft, SessionSummary
 
 
 class HistoryEntry(BaseModel):
@@ -29,6 +29,7 @@ class GraphState(TypedDict, total=False):
     # Sesja
     session_id: str
     task: str
+    summary: SessionSummary | None
 
     # Wejście (InterfaceAgent, WF-1)
     image_bytes: bytes | None
@@ -47,6 +48,8 @@ class GraphState(TypedDict, total=False):
     review_notes: str | None
     rejection_count: int
     hint_repeat_count: int
+    next_hint_request: bool
+    clarification: str | None
 
     # Log i historia (dopisywane)
     session_history: Annotated[list[HistoryEntry], operator.add]

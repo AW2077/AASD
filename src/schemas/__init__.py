@@ -1,4 +1,4 @@
-from src.schemas.fipa_acl import ACLMessage, AgentName, Performative
+from src.schemas.fipa_acl import ACLMessage, AgentName, Performative, Protocol, acl
 from src.schemas.outputs import (
     AttemptStatus,
     Citation,
@@ -20,6 +20,7 @@ CHECKPOINT_TYPES: list[tuple[str, str]] = [
         ACLMessage,
         AgentName,
         Performative,
+        Protocol,
         Citation,
         DiagnosisResult,
         HintDraft,
@@ -42,7 +43,9 @@ __all__ = [
     "HintDraft",
     "HistoryEntry",
     "Performative",
+    "Protocol",
     "SessionSummary",
     "TaskMatch",
     "VerificationResult",
+    "acl",
 ]
