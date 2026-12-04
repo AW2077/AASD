@@ -62,6 +62,14 @@ from dotenv import load_dotenv
 load_dotenv()
 ```
 
+### 5. Aktywacja pre-commit (Ruff)
+
+Po zainstalowaniu zależności uruchom jednorazowo w katalogu głównym:
+
+```bash
+pre-commit install
+```
+
 ### Kolejne uruchomienia
 
 Wystarczy aktywować środowisko (`source .venv/bin/activate`, na Windows
@@ -120,3 +128,14 @@ Diagnosty, tylko podnosi poziom pomocy.
 
 Projekt używa Streamlit (obsługa zdjęć przez `st.file_uploader`, sesje przez
 `st.session_state`).
+
+## Formatowanie i jakość kodu (Ruff)
+
+Projekt używa narzędzia **Ruff** (konfiguracja w `pyproject.toml`) oraz hooków **pre-commit** (`.pre-commit-config.yaml`).
+
+Ręczne uruchomienie przed commitem lub PR:
+
+```bash
+ruff check --fix src tests   # linter i sortowanie importów
+ruff format src tests        # formatowanie kodu
+pre-commit run --all-files   # uruchomienie wszystkich hooków na całym repozytorium
