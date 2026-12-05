@@ -17,7 +17,7 @@ AttemptStatus = Literal["new_issue", "same_issue", "unclear", "solved"]
 TaskMatch = Literal["same", "variant", "none"]
 """Dopasowanie zadania studenta do banku zadań."""
 
-DocType = Literal["material", "reference_solution"]
+DocType = Literal["material", "task", "reference_solution"]
 """Typ dokumentu w bazie wiedzy (metadana ``doc_type`` w ChromaDB)."""
 
 
