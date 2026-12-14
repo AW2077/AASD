@@ -53,15 +53,6 @@ Następnie uzupełnij w `.env`:
 - `GOOGLE_API_KEY` – z [Google AI Studio](https://aistudio.google.com/apikey)
 - `GROQ_API_KEY` – z [konsoli Groq](https://console.groq.com/keys)
 
-Plik `.env` jest w `.gitignore` – nie dodawaj go do repozytorium.
-W kodzie zmienne wczytuje się przez:
-
-```python
-from dotenv import load_dotenv
-
-load_dotenv()
-```
-
 ### 5. Aktywacja pre-commit (Ruff)
 
 Po zainstalowaniu zależności uruchom jednorazowo w katalogu głównym:
@@ -128,6 +119,48 @@ Diagnosty, tylko podnosi poziom pomocy.
 
 Projekt używa Streamlit (obsługa zdjęć przez `st.file_uploader`, sesje przez
 `st.session_state`).
+
+## Testowanie
+
+Testy używają `pytest`. 
+Testy jednostkowe i integracyjny działają bez kluczy API (mock LLM), a baza wiedzy to tymczasowa kolekcja ChromaDB tworzona w `tmp_path`.
+
+```bash
+pytest tests -q --ignore=tests/test_diagnosis_groq_live.py   # wszystkie testy offline
+pytest tests/test_tutor_agent.py -q                          # jeden plik
+pytest tests -q -k "wf10"                                    # wybrane scenariusze
+pytest tests -x -q                                           # zatrzymanie na pierwszym błędzie
+```
+
+### Testy jednostkowe
+
+| Plik | Co sprawdza |
+|---|---|
+| `tests/test_curator_real_materials.py` | Podział PDF na zadania, wykrywanie wariantów, cykl pending -> approved -> withdraw (WF-11) |
+| `tests/test_kb_safety.py` | Izolacja dostępu: `TutorAgent` nie czyta `reference_solution`, pliki pending są niewidoczne (WF-4, WF-11) |
+| `tests/test_diagnosis_agent.py` | Diagnosta: `same` / `variant` / `none`, `interrupt()` i wznowienie, brak wycieku wzorca, awarie API (WF-2, WF-3, WF-4, WF-10) |
+| `tests/test_tutor_agent.py` | Doradca: wskazówki na poziomach 1–3, cytaty z metadanych materiałów, blokada poziomu 3 bez wzorca, poprawka po odrzuceniu, podsumowanie, awarie (WF-4, WF-5, WF-9, WF-10) |
+| `tests/test_verifier_agent.py` | Weryfikator: akceptacja i odrzucenie, kontrola cytatów i liczb ze wzorca, brak zmiany `rejection_count`, awarie (WF-6, WF-7, WF-10) |
+
+### Test integracyjny
+
+`tests/test_agents_integration.py` łączy prawdziwe węzły Diagnosty, Doradcy i Weryfikatora w jednym grafie LangGraph (z `MemorySaver`). Test sprawdza komunikację między agentami:
+<!-- todo: do doopracowania przez osobe 3 -->
+
+- kolejność i adresatów komunikatów FIPA ACL w `state["acl_log"]` (`PROPOSE`, `ACCEPT_PROPOSAL`, `REJECT_PROPOSAL`, `INFORM`, `FAILURE`),
+- pętlę odrzucenie -> poprawka (uwagi Weryfikatora trafiają do promptu Doradcy) i eskalację po `MAX_REJECTIONS`,
+- brak wycieku wzorca rozwiązania do stanu, logu ACL i promptu Doradcy (WF-4),
+- doprecyzowanie przez `interrupt()` i wznowienie przez `Command(resume=...)` (WF-3),
+- blokadę poziomu 3 bez wzorca, ścieżkę `solved` -> podsumowanie (WF-9),
+- awarię LLM w każdym z trzech agentów (WF-10).
+
+### Test na prawdziwym API (opcjonalny)
+
+`tests/test_diagnosis_groq_live.py` wywołuje Groq i wymaga `GROQ_API_KEY` w `.env`. Używa własnej tymczasowej bazy, więc nie wymaga zbudowanego `data/chroma_db/`. 
+
+```bash
+pytest tests/test_diagnosis_groq_live.py -q
+```
 
 ## Formatowanie i jakość kodu (Ruff)
 

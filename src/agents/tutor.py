@@ -1,17 +1,10 @@
-"""Agent Doradca (TutorAgent).
+"""
+Agent Doradca (TutorAgent).
+Generuje wskazówki na poziomach 1-3 z cytatami z materiałów (WF-4, WF-5)
+oraz podsumowanie po rozwiązaniu zadania (WF-9).
 
-Realizuje scenariusze:
-- WF-4/WF-5: generowanie JEDNEJ wskazówki na poziomie 1–3 (``state["help_level"]``)
-  z cytowaniem pliku i slajdu/strony z zatwierdzonych materiałów wykładowych.
-  Doradca nie ma dostępu do ``reference_solution`` (blokada w retrieverze) –
-  wskazówkę buduje wyłącznie z diagnozy i materiałów.
-- WF-5: poprawianie szkicu odrzuconego przez Weryfikatora (``review_notes``).
-- WF-9: podsumowanie sesji po rozwiązaniu zadania (``attempt_status == 'solved'``).
-- WF-10: bezpieczna obsługa błędów (brak materiałów, blokada poziomu 3 bez wzorca,
-  awaria API/LLM) z zapisem ``error`` oraz ``Performative.FAILURE``.
-
-Doradca tylko PROPONUJE szkic (``hint_draft``). Zatwierdza go wyłącznie Weryfikator,
-a licznik ``rejection_count`` i eskalację po ``MAX_REJECTIONS`` prowadzi Koordynator.
+NOTE: Doradca nie widzi reference_solution. Szkic zatwierdza Weryfikator,
+a odrzucenia zlicza Koordynator.
 """
 
 from typing import Any
@@ -79,7 +72,7 @@ wykładowych, które student powinien utrwalić (maks. 5). Nie wymyślaj pojęć
 
 
 class _HintLLMOutput(BaseModel):
-    """Wewnętrzny schemat LLM: źródła wskazywane numerami, by cytaty nie mogły być zmyślone."""
+    """Wyjście LLM. Źródła podawane numerami, żeby model nie wymyślił cytatu."""
 
     text: str = Field(description="Jedna wskazówka dla studenta na żądanym poziomie; bez gotowego rozwiązania i wyniku.")
     source_ids: list[int] = Field(
@@ -109,7 +102,7 @@ def _failure(
     *,
     receiver: AgentName = AgentName.COORDINATOR,
 ) -> dict[str, Any]:
-    """WF-10: zapis błędu w stanie i komunikat FAILURE w logu ACL."""
+    """Zapisuje błąd w stanie i FAILURE w acl_log (WF-10)."""
     new_acl.append(
         acl(
             state,
@@ -125,10 +118,7 @@ def _failure(
 
 
 def tutor_node(state: GraphState, config: RunnableConfig | None = None) -> dict[str, Any]:
-    """Węzeł LangGraph: szkic wskazówki (WF-4, WF-5, WF-10).
-
-    Zwraca ``hint_draft`` do oceny przez VerifierAgent albo ``error`` (WF-10).
-    """
+    """Węzeł LangGraph: szkic wskazówki dla Weryfikatora."""
     configurable = (config or {}).get("configurable", {})
     help_level: HelpLevel = state.get("help_level", 1)
     diagnosis = state.get("diagnosis")
@@ -153,15 +143,14 @@ def tutor_node(state: GraphState, config: RunnableConfig | None = None) -> dict[
         if diagnosis is None:
             return _failure(state, new_acl, "TutorAgent error: brak diagnozy w stanie sesji.", "hint_failed")
 
-        # WF-5 / WF-10: poziom 3 wymaga zatwierdzonego wzorca (Doradca go nie widzi, ale wie z diagnozy,
-        # czy Diagnosta znalazł zadanie w banku). Bez wzorca – eskalacja zamiast zgadywania.
+        # poziom 3 tylko gdy zadanie jest w banku (ma wzorzec)
         if help_level == 3 and diagnosis.task_match == "none":
             return _failure(state, new_acl, _NO_REFERENCE_LEVEL3_MESSAGE, "hint_blocked_no_reference")
 
         llm: BaseChatModel = configurable.get("llm") or _build_default_llm()
         collection: Collection = configurable.get("collection") or get_chroma_collection()
 
-        # --- Materiały wykładowe (Doradca: tylko doc_type='material', bez reference_solution – WF-4) ---
+        # tylko materiały z wykładu
         search_query = " ".join(filter(None, [task_text, diagnosis.error_description or ""]))
         new_acl.append(
             acl(
@@ -195,7 +184,6 @@ def tutor_node(state: GraphState, config: RunnableConfig | None = None) -> dict[
         if not chunks:
             return _failure(state, new_acl, _NO_MATERIALS_MESSAGE, "hint_failed_no_materials")
 
-        # --- Generowanie wskazówki ---
         revision_block = ""
         if review_notes:
             revision_block = (
@@ -219,7 +207,7 @@ def tutor_node(state: GraphState, config: RunnableConfig | None = None) -> dict[
             [SystemMessage(content=_TUTOR_SYSTEM_PROMPT), HumanMessage(content=human_prompt)]
         )
 
-        # Cytaty budujemy z metadanych faktycznie pobranych fragmentów (nigdy z tekstu LLM).
+        # cytaty z metadanych pobranych fragmentów, nie z tekstu LLM
         valid_ids = sorted({i for i in draft_out.source_ids if 1 <= i <= len(chunks)})
         if not valid_ids:
             return _failure(state, new_acl, "TutorAgent error: model nie wskazał żadnego istniejącego źródła.", "hint_failed")
@@ -248,7 +236,7 @@ def tutor_node(state: GraphState, config: RunnableConfig | None = None) -> dict[
 
 
 def forward_hint(state: GraphState) -> dict[str, Any]:
-    """Przekazuje zatwierdzoną wskazówkę Koordynatorowi (INFORM po ACCEPT_PROPOSAL)."""
+    """Przekazuje zatwierdzoną wskazówkę Koordynatorowi."""
     approved = state.get("approved_hint")
     return {
         "acl_log": [
@@ -266,7 +254,7 @@ def forward_hint(state: GraphState) -> dict[str, Any]:
 
 
 def summary_node(state: GraphState, config: RunnableConfig | None = None) -> dict[str, Any]:
-    """Węzeł LangGraph: podsumowanie sesji po rozwiązaniu zadania (WF-9, WF-10)."""
+    """Węzeł LangGraph: podsumowanie sesji po rozwiązaniu zadania."""
     configurable = (config or {}).get("configurable", {})
     task_text = (state.get("task") or "").strip()
     history = state.get("session_history", [])

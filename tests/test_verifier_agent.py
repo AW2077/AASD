@@ -1,4 +1,4 @@
-"""Testy VerifierAgent (WF-6, WF-7, WF-10)."""
+"""Testy jednostkowe VerifierAgent."""
 
 from pathlib import Path
 from typing import Any
@@ -99,7 +99,7 @@ def test_reject_returns_notes_and_reject_proposal(kb: Collection) -> None:
 
 def test_verifier_only_assesses_does_not_count_rejections(kb: Collection) -> None:
     out = verifier_node(_state(), _cfg(FakeLLM(REJECT_LEAK), kb))  # type: ignore[arg-type]
-    assert "rejection_count" not in out  # licznik prowadzi Koordynator
+    assert "rejection_count" not in out  # licznik jest po stronie Koordynatora
 
 
 def test_verifier_sees_approved_reference_but_not_pending(kb: Collection) -> None:

@@ -1,4 +1,4 @@
-"""Testy TutorAgent (WF-4, WF-5, WF-9, WF-10)."""
+"""Testy jednostkowe TutorAgent."""
 
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,7 @@ TASK = "Z1. Wybierz opcję A1..A4 wg kryterium minimalizacji maksymalnego żalu.
 
 
 class FakeLLM:
-    """Mock LLM: zwraca zadane odpowiedzi wg schematu i zapisuje prompty."""
+    """Mock LLM zapisujący prompty."""
 
     def __init__(self, hint: _HintLLMOutput | None = None, summary: SessionSummary | None = None, error: Exception | None = None) -> None:
         self.hint, self.summary, self.error = hint, summary, error
@@ -97,12 +97,12 @@ def test_hint_levels_cite_real_material_and_never_see_reference(kb: Collection, 
     assert isinstance(draft, HintDraft) and draft.level == level
     assert draft.citations and all(c.source_file == "wdwr02sli.pdf" for c in draft.citations)
     assert f"POZIOM {level}" in llm.human_prompt
-    assert SECRET_MARKER not in llm.human_prompt  # WF-4: Doradca nie widzi wzorca
+    assert SECRET_MARKER not in llm.human_prompt  # Doradca nie widzi wzorca
     assert out["error"] is None
 
 
 def test_citations_come_from_metadata_not_llm_text(kb: Collection) -> None:
-    llm = _hint_llm(ids=[1, 99])  # 99 nie istnieje – ignorowane
+    llm = _hint_llm(ids=[1, 99])  # 99 nie istnieje
     out = tutor_node(_state(2), _cfg(llm, kb))  # type: ignore[arg-type]
     assert len(out["hint_draft"].citations) == 1
 
@@ -117,7 +117,7 @@ def test_level3_blocked_without_reference_wf10(kb: Collection) -> None:
     llm = _hint_llm()
     out = tutor_node(_state(3, task_match="none"), _cfg(llm, kb))  # type: ignore[arg-type]
     assert out["hint_draft"] is None and "poziom 3" in out["error"]
-    assert not llm.prompts  # LLM nie został nawet wywołany
+    assert not llm.prompts  # LLM nie był wywołany
     assert out["acl_log"][-1].performative == Performative.FAILURE
 
 

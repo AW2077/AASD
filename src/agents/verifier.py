@@ -1,16 +1,8 @@
-"""Agent Weryfikator (VerifierAgent).
+"""
+Agent Weryfikator (VerifierAgent).
+Ocenia szkic wskazówki względem materiałów i wzorca rozwiązania (WF-6, WF-7).
 
-Realizuje scenariusze:
-- WF-6: sprawdzenie, czy cytowane źródła istnieją w zatwierdzonych materiałach
-  i czy wskazówka jest z nimi zgodna.
-- WF-7: odrzucenie wskazówek zdradzających rozwiązanie (gotowiec) – ocena LLM
-  względem zatwierdzonego ``reference_solution`` oraz deterministyczna
-  kontrola liczb ze wzorca, których nie ma w treści zadania ani w materiałach.
-- WF-10: bezpieczna obsługa błędów API/LLM (``error`` + ``Performative.FAILURE``).
-
-Weryfikator zwraca WYŁĄCZNIE ocenę (``VerificationResult`` → ``ACCEPT_PROPOSAL`` /
-``REJECT_PROPOSAL``). Licznik ``rejection_count`` i eskalację po ``MAX_REJECTIONS``
-prowadzi Koordynator (graf), nie Weryfikator.
+NOTE: Weryfikator zwraca tylko ocenę. rejection_count zlicza Koordynator.
 """
 
 import re
@@ -31,7 +23,7 @@ from src.schemas.state import GraphState
 
 DEFAULT_VERIFIER_MODEL = GROQ_TEXT_MODEL or "openai/gpt-oss-120b"
 
-# Liczby ≥ 2 cyfr (z opcjonalnym znakiem i częścią ułamkową); pojedyncze cyfry to zwykle numeracja kroków.
+# liczby od 2 cyfr, pojedyncze cyfry to zwykle numeracja kroków
 _NUMBER_RE = re.compile(r"-?\d{2,}(?:[.,]\d+)?|-?\d+[.,]\d+")
 
 _VERIFIER_SYSTEM_PROMPT = """Jesteś Agentem Weryfikatorem (VerifierAgent). Oceniasz szkic wskazówki, którą
@@ -57,10 +49,7 @@ def _build_default_llm(model_name: str = DEFAULT_VERIFIER_MODEL) -> BaseChatMode
 
 
 def _fetch_cited_chunks(citations: list[Citation], collection: Collection) -> tuple[list[RetrievedChunk], list[Citation]]:
-    """Pobiera zatwierdzone fragmenty materiałów wskazane cytatami.
-
-    Zwraca (znalezione fragmenty, cytaty bez pokrycia w zatwierdzonych materiałach).
-    """
+    """Zwraca fragmenty wskazane cytatami oraz cytaty, których nie ma w bazie."""
     found: list[RetrievedChunk] = []
     missing: list[Citation] = []
     for citation in citations:
@@ -100,7 +89,7 @@ def _normalize_number(token: str) -> str:
 
 
 def _leaked_reference_numbers(hint_text: str, reference_text: str, allowed_context: str) -> list[str]:
-    """Liczby ze wzorca, które pojawiają się we wskazówce, a nie występują w zadaniu/próbie/materiałach."""
+    """Liczby ze wzorca użyte we wskazówce, których nie ma w zadaniu ani materiałach."""
     if not reference_text:
         return []
     allowed = {_normalize_number(t) for t in _NUMBER_RE.findall(allowed_context)}
@@ -114,7 +103,7 @@ def _verdict_messages(
     result: VerificationResult,
     hint: HintDraft,
 ) -> list[ACLMessage]:
-    """ACCEPT_PROPOSAL (+ INFORM z zatwierdzoną wskazówką) albo REJECT_PROPOSAL."""
+    """Komunikaty ACL z werdyktem."""
 
     def message(performative: Performative, action: str, **content: Any) -> ACLMessage:
         return acl(
@@ -144,11 +133,7 @@ def _verdict_messages(
 
 
 def verifier_node(state: GraphState, config: RunnableConfig | None = None) -> dict[str, Any]:
-    """Węzeł LangGraph: ocena szkicu wskazówki (WF-6, WF-7, WF-10).
-
-    Zatwierdzenie → ``approved_hint`` + ``review_notes=None``.
-    Odrzucenie → ``approved_hint=None`` + ``review_notes``. Nie zmienia ``rejection_count``.
-    """
+    """Węzeł LangGraph: zatwierdza albo odrzuca szkic wskazówki."""
     configurable = (config or {}).get("configurable", {})
     hint = state.get("hint_draft")
     diagnosis = state.get("diagnosis")
@@ -189,10 +174,10 @@ def verifier_node(state: GraphState, config: RunnableConfig | None = None) -> di
             )
         )
 
-        # --- WF-6: cytaty muszą wskazywać istniejące, zatwierdzone materiały ---
+        # czy cytowane materiały istnieją (WF-6)
         cited_chunks, missing = _fetch_cited_chunks(hint.citations, collection)
 
-        # --- WF-7: wzorzec rozwiązania (tylko Diagnosta i Weryfikator mają do niego dostęp) ---
+        # wzorzec rozwiązania (WF-7)
         task_id = diagnosis.matched_task_id if diagnosis else None
         reference_text = ""
         if task_id:
@@ -213,12 +198,11 @@ def verifier_node(state: GraphState, config: RunnableConfig | None = None) -> di
             )
         )
 
-        # --- Kontrole deterministyczne (nie zależą od LLM) ---
+        # kontrole bez LLM
         materials_text = "\n".join(c.text for c in cited_chunks)
         allowed_context = f"{task_text}\n{state.get('attempt') or ''}\n{materials_text}"
         leaked = _leaked_reference_numbers(hint.text, reference_text, allowed_context)
 
-        # --- Ocena LLM ---
         missing_note = (
             "BRAK w zatwierdzonych materiałach: " + ", ".join(f"{c.source_file} ({c.slide_or_page})" for c in missing)
             if missing
@@ -239,7 +223,7 @@ def verifier_node(state: GraphState, config: RunnableConfig | None = None) -> di
             [SystemMessage(content=_VERIFIER_SYSTEM_PROMPT), HumanMessage(content=human_prompt)]
         )
 
-        # Kontrole deterministyczne mają pierwszeństwo przed zatwierdzeniem przez LLM.
+        # kontrole mają pierwszeństwo przed oceną LLM
         problems: list[str] = []
         reveals = result.reveals_solution
         consistent = result.consistent_with_materials
@@ -268,7 +252,7 @@ def verifier_node(state: GraphState, config: RunnableConfig | None = None) -> di
 
 
 def route_verification(state: GraphState) -> str:
-    """Pomocnicza bramka: 'error' | 'approved' | 'rejected' (limit odrzuceń rozstrzyga Koordynator)."""
+    """Zwraca error, approved albo rejected. Limit odrzuceń sprawdza Koordynator."""
     if state.get("error"):
         return "error"
     return "approved" if state.get("approved_hint") else "rejected"

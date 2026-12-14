@@ -1,6 +1,8 @@
-"""Test integracyjny komunikacji Diagnosta -> Doradca -> Weryfikator (mock LLM, prawdziwy graf LangGraph).
+"""
+Test integracyjny komunikacji Diagnosta -> Doradca -> Weryfikator.
+Stosuje się mock LLM oraz graf LangGraph.
 
-Koordynator jest tu zaślepką (tylko licznik odrzuceń i routing); właściwy graf należy do Osoby 3.
+NOTE: Koordynator jest zaślepką.
 """
 
 import json
@@ -31,7 +33,7 @@ ATTEMPT = "Liczę żal względem wiersza, wychodzi mi A3 bo ma najmniejszą sum�
 
 
 class FakeLLM:
-    """Odpowiada kolejkami per schemat; zapisuje prompty per schemat."""
+    """Mock LLM: osobna kolejka odpowiedzi na każdy schemat."""
 
     def __init__(self, **queues: list[Any]) -> None:
         self.queues = queues
@@ -81,7 +83,7 @@ def kb(tmp_path: Path) -> Collection:
 
 
 def _build_graph():
-    """Diagnosta -> (solved: podsumowanie | błąd: koniec | wskazówka: Doradca -> Weryfikator -> pętla/koniec)."""
+    """Graf z zaślepką Koordynatora."""
 
     def coordinator_level(state: GraphState) -> dict[str, Any]:
         return {"help_level": state.get("help_level", 1)}
@@ -137,13 +139,13 @@ def test_happy_path_full_acl_trail_and_no_leak(kb: Collection) -> None:
     D, T, V, C = AgentName.DIAGNOSIS.value, AgentName.TUTOR.value, AgentName.VERIFIER.value, AgentName.COORDINATOR.value
     for expected in [
         (Performative.INFORM.value, D, C),  # diagnosis_completed
-        (Performative.PROPOSE.value, T, V),  # szkic do weryfikacji
+        (Performative.PROPOSE.value, T, V),
         (Performative.ACCEPT_PROPOSAL.value, V, T),
         (Performative.INFORM.value, T, C),  # HintResponse
     ]:
         assert expected in trail
     assert trail.index((Performative.PROPOSE.value, T, V)) < trail.index((Performative.ACCEPT_PROPOSAL.value, V, T))
-    # WF-4: wzorzec nie wycieka do stanu ani logu; Doradca go nie widzi, Diagnosta i Weryfikator tak.
+    # wzorzec nie może trafić do stanu, logu ani promptu Doradcy
     assert SECRET not in json.dumps({k: v for k, v in result.items() if k != "acl_log"}, default=str)
     assert SECRET not in json.dumps([m.model_dump(mode="json") for m in result["acl_log"]])
     assert SECRET not in llm.prompts["_HintLLMOutput"][0]
@@ -155,7 +157,7 @@ def test_reject_then_approve_passes_review_notes_to_tutor(kb: Collection) -> Non
     llm = FakeLLM(DiagnosisResult=[DIAG_ERR], _HintLLMOutput=[LEAKY_HINT, HINT], VerificationResult=[NO, OK])
     result, _ = _run(llm, kb)
     assert result["approved_hint"] is not None and result["rejection_count"] == 1
-    assert "Zdradza wynik." in llm.prompts["_HintLLMOutput"][1]  # WF-6/7 -> WF-5 pętla poprawek
+    assert "Zdradza wynik." in llm.prompts["_HintLLMOutput"][1]
     performatives = [p for p, *_ in _trail(result)]
     assert performatives.count(Performative.PROPOSE.value) == 2 and Performative.REJECT_PROPOSAL.value in performatives
 
@@ -163,7 +165,7 @@ def test_reject_then_approve_passes_review_notes_to_tutor(kb: Collection) -> Non
 def test_gotowiec_blocked_by_verifier_even_if_llm_approves(kb: Collection) -> None:
     llm = FakeLLM(DiagnosisResult=[DIAG_ERR], _HintLLMOutput=[LEAKY_HINT, HINT], VerificationResult=[OK, OK])
     result, _ = _run(llm, kb)
-    assert "320" not in result["approved_hint"].text  # pierwszy szkic odrzucony kontrolą liczb
+    assert "320" not in result["approved_hint"].text  # pierwszy szkic odrzucony przez kontrolę liczb
 
 
 def test_rejection_limit_escalates(kb: Collection) -> None:
@@ -177,7 +179,7 @@ def test_level3_without_reference_escalates_wf10(kb: Collection) -> None:
     llm = FakeLLM(DiagnosisResult=[none_diag], _HintLLMOutput=[HINT], VerificationResult=[OK])
     result, _ = _run(llm, kb, attempt="inna treść zadania zupełnie spoza banku, więc brak wzorca", help_level=3, task="Zadanie spoza banku o grach.")
     assert "poziom 3" in result["error"]
-    assert "VerificationResult" not in llm.prompts  # Weryfikator nie został uruchomiony
+    assert "VerificationResult" not in llm.prompts  # Weryfikator nie był uruchomiony
     assert _trail(result)[-1][0] == Performative.FAILURE.value
 
 
