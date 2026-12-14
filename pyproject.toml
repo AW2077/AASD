@@ -8,3 +8,5 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 markers = ["llm: testy wywołujące zewnętrzne API modeli LLM"]
+pythonpath = ["."]
+testpaths = ["tests"]
