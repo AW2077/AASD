@@ -1,4 +1,4 @@
-"""Test integracyjny DiagnosisAgent z prawdziwym API Groq (uruchamiany gdy ustawiony GROQ_API_KEY)."""
+"""Test integracyjny DiagnosisAgent z prawdziwym API Groq (wymagany GROQ_API_KEY)."""
 
 import os
 from pathlib import Path
@@ -67,7 +67,7 @@ def test_live_groq_diagnoses_wrong_regret_column_baseline(live_kb: Collection) -
     state: GraphState = {
         "session_id": "live-groq-1",
         "task": TASK_Z1,
-        "attempt": ("Dla kolumny 1 wziąłem minimum (-100) i policzyłem żal jako różnicę od minimum: " "A1=0, A2=160, A3=120, A4=80."),
+        "attempt": ("Dla kolumny 1 wziąłem minimum (-100) i policzyłem żal jako różnicę od minimum: A1=0, A2=160, A3=120, A4=80."),
     }
     out = diagnosis_node(state, config={"configurable": {"collection": live_kb}})
 
