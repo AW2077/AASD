@@ -10,8 +10,8 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GEMINI_OCR_MODEL = os.getenv("GEMINI_OCR_MODEL")
 GROQ_TEXT_MODEL = os.getenv("GROQ_TEXT_MODEL")
 
-MAX_REJECTIONS = 2  # wartość do ustalenia (pętla TutorAgent <-> VerifierAgent)
-MAX_HINT_REPEATS = 2  # wartość do ustalenia (limit wskazówek na tym samym poziomie pomocy)
+MAX_REJECTIONS = 3
+MAX_HINT_REPEATS = 3
 
 CHROMA_DIR = Path("data/chroma_db")
 CHECKPOINT_DB = Path("data/checkpoints.sqlite")

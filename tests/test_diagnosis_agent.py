@@ -150,7 +150,7 @@ def test_wf2_diagnosis_same_task_new_issue_and_acl_log(populated_kb: Collection)
                 matched_task_id="wdwr_zad:Z1",
                 attempt_status="new_issue",
                 error_location="Krok 1: wyznaczenie macierzy żalu dla kolumny 1",
-                error_description=("Obliczyłeś żal względem minimum w kolumnie zamiast względem maksymalnej " "wypłaty w danym scenariuszu."),
+                error_description=("Obliczyłeś żal względem minimum w kolumnie zamiast względem maksymalnej wypłaty w danym scenariuszu."),
                 needs_clarification=False,
             )
         ]

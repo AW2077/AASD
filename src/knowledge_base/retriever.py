@@ -54,7 +54,7 @@ def _resolve_allowed_doc_types(
 
     forbidden = set(requested_doc_types) - allowed
     if forbidden:
-        raise PermissionError(f"Agent {requester.value} nie ma dostępu do typów dokumentów: {sorted(forbidden)} " "(blokada WF-4).")
+        raise PermissionError(f"Agent {requester.value} nie ma dostępu do typów dokumentów: {sorted(forbidden)} (blokada WF-4).")
 
     return [dt for dt in requested_doc_types if dt in allowed]
 
