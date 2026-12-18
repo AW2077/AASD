@@ -139,3 +139,21 @@ Ręczne uruchomienie przed commitem lub PR:
 ruff check --fix src tests   # linter i sortowanie importów
 ruff format src tests        # formatowanie kodu
 pre-commit run --all-files   # uruchomienie wszystkich hooków na całym repozytorium
+```
+
+## Uruchomienie aplikacji (Streamlit)
+
+1. Zsynchronizuj lokalną bazę wiedzy (ChromaDB) z materiałami PDF:
+   ```bash
+   python -m src.knowledge_base.curator
+   ```
+
+2. Uruchom interfejs użytkownika:
+   ```bash
+   python -m streamlit run src/ui/app.py
+   ```
+
+### Funkcjonalności interfejsu
+* **Asystent** – wprowadzanie zadania tekstem lub ze zdjęcia (OCR przez Gemini z potwierdzeniem treści), przesyłanie kolejnych prób rozwiązania, prośba o głębszą wskazówkę, pętla doprecyzowania oraz wznawianie sesji po `session_id` (SQLite).
+* **Baza materiałów** – dodawanie, aktualizacja, zatwierdzanie (`pending` → `approved`), wycofywanie oraz usuwanie plików PDF z automatycznym wykrywaniem duplikatów/wariantów i synchronizacją ChromaDB.
+* **Logi FIPA ACL** – podgląd i filtrowanie kopert komunikacyjnych wymienianych między agentami w bieżącej sesji.
