@@ -139,6 +139,7 @@ Ręczne uruchomienie przed commitem lub PR:
 ruff check --fix src tests   # linter i sortowanie importów
 ruff format src tests        # formatowanie kodu
 pre-commit run --all-files   # uruchomienie wszystkich hooków na całym repozytorium
+```
 
 ## Uruchomienie aplikacji (Streamlit)
 
