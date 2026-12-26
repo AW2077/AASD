@@ -11,7 +11,7 @@ from mas.messages import ACLMessage
 MIN_HELP_LEVEL = 1
 MAX_HELP_LEVEL = 3
 MAX_REJECTIONS = 3
-MAX_HINT_REPEATS = 2
+MAX_HINT_REPEATS = 3
 
 
 class AttemptStatus(str, Enum):
