@@ -266,6 +266,9 @@ def render_chat_history(values: dict[str, Any]) -> None:
                 if level:
                     st.caption(f"Wskazówka • Poziom {level}/3")
                 st.markdown(hint)
+                sources = format_citations(data.get("citations") or [])
+                if sources:
+                    st.caption(f"Źródła: {sources}")
 
     # Gdy bieżąca próba nie trafiła jeszcze do historii (np. pierwsza tura)
     current_attempt = values.get("attempt")
