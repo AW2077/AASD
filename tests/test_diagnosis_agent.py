@@ -258,6 +258,7 @@ def test_wf2_diagnosis_unknown_task_forces_none_and_null_id(populated_kb: Collec
     diag: DiagnosisResult = out["diagnosis"]
     assert diag.task_match == "none"
     assert diag.matched_task_id is None
+    assert out["has_reference"] is False
     assert "brak kandydata w banku zadań" in fake_llm.last_human_prompt
 
 
@@ -443,6 +444,7 @@ def test_wf4_reference_solution_consumed_internally_without_leaking(populated_kb
     # 1. Wewnętrzny prompt dla Diagnosty MUSI zawierać zatwierdzony wzorzec z ChromaDB
     assert SECRET_SOLUTION_MARKER in fake_llm.last_human_prompt
     assert APPROVED_REF_Z1 in fake_llm.last_human_prompt
+    assert out["has_reference"] is True
 
     # 2. Dane wyjściowe przekazywane dalej w stanie grafu NIE MOGĄ ujawniać wzorca
     serialized_output = str(out["diagnosis"].model_dump()) + str(out["acl_log"])
@@ -491,6 +493,7 @@ def test_wf4_ignores_unapproved_pending_reference_solution(populated_kb: Collect
     assert "NIEZATWIERDZONY_WZORZEC_PENDING" not in fake_llm.last_human_prompt
     kb_inform = [m for m in out["acl_log"] if m.sender == AgentName.KNOWLEDGE_BASE and m.performative == Performative.INFORM][0]
     assert kb_inform.content["has_reference_solution"] is False  # type: ignore[index]
+    assert out["has_reference"] is False
 
 
 def test_wf10_api_failure_records_error_and_failure_acl(populated_kb: Collection) -> None:
