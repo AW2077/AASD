@@ -11,13 +11,14 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
+from src.agents.diagnosis import _DiagnosisLLMOutput, _SubgoalEvaluation
 from src.agents.tutor import _HintLLMOutput
 from src.config import MAX_REJECTIONS
 from src.graph.workflow import build_graph
 from src.knowledge_base.curator import get_chroma_collection
 from src.schemas import CHECKPOINT_TYPES
 from src.schemas.fipa_acl import AgentName, Performative
-from src.schemas.outputs import DiagnosisResult, SessionSummary, VerificationResult
+from src.schemas.outputs import AttemptStatus, SessionSummary, VerificationResult
 
 TASK = "Z1. Dla tabeli zysków wybierz najlepszą opcję A1, A2, A3, A4 zgodnie z kryterium minimalizacji maksymalnego żalu."
 ATTEMPT = "Liczę żal względem wiersza, wychodzi mi A3 bo ma najmniejszą sumę."
@@ -27,8 +28,25 @@ NO = VerificationResult(approved=False, reveals_solution=True, consistent_with_m
 SUMMARY = SessionSummary(summary="Rozwiązano.", key_concepts=["Savage"])
 
 
-def _diag(status: str = "new_issue") -> DiagnosisResult:
-    return DiagnosisResult(task_match="same", matched_task_id="wdwr_zad:Z1", attempt_status=status)  # type: ignore[arg-type]
+def _diag(status: AttemptStatus = "new_issue") -> _DiagnosisLLMOutput:
+    if status == "solved":
+        subgoal = "Wyznaczenie najlepszej opcji metodą Savage'a"
+        return _DiagnosisLLMOutput(
+            task_match="same",
+            matched_task_id="wdwr_zad:Z1",
+            attempt_status="solved",
+            subgoals=[subgoal],
+            evaluations=[
+                _SubgoalEvaluation(
+                    subgoal=subgoal,
+                    valid_method=True,
+                    complete_work=True,
+                    has_placeholder_or_gap=False,
+                    has_final_answer=True,
+                )
+            ],
+        )
+    return _DiagnosisLLMOutput(task_match="same", matched_task_id="wdwr_zad:Z1", attempt_status=status)
 
 
 def _hint(text: str) -> _HintLLMOutput:
@@ -40,7 +58,7 @@ class FakeLLM:
 
     def __init__(self, diagnoses: list[Any] = (), hints: list[Any] = (), verdicts: list[Any] = (), summaries: list[Any] = ()) -> None:
         self.queues = {
-            DiagnosisResult: list(diagnoses),
+            _DiagnosisLLMOutput: list(diagnoses),
             _HintLLMOutput: list(hints),
             VerificationResult: list(verdicts),
             SessionSummary: list(summaries),
@@ -118,7 +136,7 @@ def test_more_help_with_changed_attempt_is_diagnosed_first(kb: Collection) -> No
     session = Session(llm, kb)
     session.submit()
     result = session.submit("Nadal liczę żal po wierszu, wychodzi A3.", next_hint=True)
-    assert not llm.queues[DiagnosisResult]
+    assert not llm.queues[_DiagnosisLLMOutput]
     assert result["help_level"] == 2
     assert result["session_history"][-1].attempt.startswith("Nadal")
 
@@ -163,14 +181,20 @@ def test_clarification_pause_and_resume(kb: Collection) -> None:
     assert session.more_help()["help_level"] == 2
 
 
-@pytest.mark.parametrize("failing", [DiagnosisResult, _HintLLMOutput, VerificationResult])
+@pytest.mark.parametrize("failing", [_DiagnosisLLMOutput, _HintLLMOutput, VerificationResult])
 def test_agent_failure_is_reported_and_next_turn_recovers(kb: Collection, failing: type) -> None:
     llm = FakeLLM([_diag()] * 2, [_hint("x")] * 2, [OK] * 2)
     llm.queues[failing].insert(0, RuntimeError("503 Groq"))
     session = Session(llm, kb)
     failed = session.submit()
-    assert "503 Groq" in failed["error"] and not failed["session_history"]
+    assert failed["error"] and not failed["session_history"]
     assert failed["acl_log"][-1].content["action"] == "deliver_error"
+    if failing is _DiagnosisLLMOutput:
+        # WF-10: bezpieczny komunikat dla studenta, szczegół techniczny tylko w ACL
+        assert "503 Groq" not in failed["error"]
+        assert any("503 Groq" in str(m.content.get("technical_reason", "")) for m in failed["acl_log"])
+    else:
+        assert "503 Groq" in failed["error"]
 
     recovered = session.submit()
     assert recovered["error"] is None and recovered["approved_hint"] is not None

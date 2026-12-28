@@ -18,7 +18,7 @@ from src.agents.coordinator import (
     route_request,
     route_result,
 )
-from src.agents.diagnosis import diagnosis_node
+from src.agents.diagnosis import clarify_node, diagnosis_node
 from src.agents.interface import interface_node
 from src.agents.tutor import forward_hint, summary_node, tutor_node
 from src.agents.verifier import route_verification, verifier_node
@@ -31,6 +31,7 @@ def build_graph(checkpointer: BaseCheckpointSaver | None = None) -> CompiledStat
 
     builder.add_node("interface", interface_node)
     builder.add_node("diagnosis", diagnosis_node)
+    builder.add_node("clarify", clarify_node)
     builder.add_node("plan_hint", plan_hint)
     builder.add_node("tutor", tutor_node)
     builder.add_node("verifier", verifier_node)
@@ -43,8 +44,17 @@ def build_graph(checkpointer: BaseCheckpointSaver | None = None) -> CompiledStat
 
     builder.add_edge(START, "interface")
     # błąd Pośrednika jest już zapisany w jego własnym komunikacie FAILURE
-    builder.add_conditional_edges("interface", route_request, {"error": END, "next_hint": "plan_hint", "attempt": "diagnosis"})
-    builder.add_conditional_edges("diagnosis", route_diagnosis, {"error": "deliver_error", "solved": "summarize", "hint": "plan_hint"})
+    builder.add_conditional_edges(
+        "interface",
+        route_request,
+        {"error": END, "next_hint": "plan_hint", "attempt": "diagnosis"},
+    )
+    builder.add_conditional_edges(
+        "diagnosis",
+        route_diagnosis,
+        {"error": "deliver_error", "clarify": "clarify", "solved": "summarize", "hint": "plan_hint"},
+    )
+    builder.add_edge("clarify", "diagnosis")
 
     # wskazówka: Doradca <-> Weryfikator
     builder.add_conditional_edges("plan_hint", route_result, {"error": "deliver_error", "ok": "tutor"})

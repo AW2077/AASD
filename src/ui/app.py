@@ -84,10 +84,7 @@ def load_graph() -> tuple[Any, str | None]:
         from src.graph import workflow as wf_module
     except ModuleNotFoundError as exc:
         if exc.name in {"src.graph", "src.graph.workflow"}:
-            warning_msg = (
-                "Brak modułu `src.graph.workflow` — uruchomiono tryb podglądu "
-                "samego `interface_node`."
-            )
+            warning_msg = "Brak modułu `src.graph.workflow` — uruchomiono tryb podglądu " "samego `interface_node`."
         else:
             warning_msg = f"Błąd zależności przy imporcie `src.graph.workflow`: {exc}"
     except Exception as exc:
@@ -97,9 +94,7 @@ def load_graph() -> tuple[Any, str | None]:
             return wf_module.build_graph(checkpointer=checkpointer), None
         if hasattr(wf_module, "compile_graph"):
             return wf_module.compile_graph(checkpointer=checkpointer), None
-        warning_msg = (
-            "Moduł `src.graph.workflow` nie udostępnia `build_graph` ani `compile_graph`."
-        )
+        warning_msg = "Moduł `src.graph.workflow` nie udostępnia `build_graph` ani `compile_graph`."
 
     builder = StateGraph(GraphState)
     builder.add_node("interface", interface_node)
@@ -113,9 +108,7 @@ def list_saved_sessions(db_path: Path = CHECKPOINT_DB) -> list[str]:
         return []
     try:
         with sqlite3.connect(str(db_path)) as conn:
-            rows = conn.execute(
-                "SELECT thread_id FROM checkpoints GROUP BY thread_id ORDER BY MAX(rowid) DESC"
-            ).fetchall()
+            rows = conn.execute("SELECT thread_id FROM checkpoints GROUP BY thread_id ORDER BY MAX(rowid) DESC").fetchall()
             return [str(row[0]) for row in rows]
     except sqlite3.Error:
         return []
@@ -508,8 +501,7 @@ def render_curator_tab(course_id: str) -> None:
 
         if doc_type == "reference_solution":
             st.caption(
-                "Plik wzorca musi mieć taką samą nazwę jak arkusz zadań (np. `wdwr_zad.pdf`) "
-                "oraz nagłówki zadań w formacie `Z1.`, `Z2.` lub `Zadanie 1.`."
+                "Plik wzorca musi mieć taką samą nazwę jak arkusz zadań (np. `wdwr_zad.pdf`) " "oraz nagłówki zadań w formacie `Z1.`, `Z2.` lub `Zadanie 1.`."
             )
 
         with st.form("curator_upload_form", border=False):
@@ -528,9 +520,7 @@ def render_curator_tab(course_id: str) -> None:
                         tmp_path.write_bytes(pdf_file.getvalue())
                         extra_kwargs: dict[str, Any] = {}
                         if material_course:
-                            sig_target = (
-                                add_material if mode == "Dodaj nowy" else update_material
-                            )
+                            sig_target = add_material if mode == "Dodaj nowy" else update_material
                             if "course_id" in inspect.signature(sig_target).parameters:
                                 extra_kwargs["course_id"] = material_course
 
@@ -544,8 +534,7 @@ def render_curator_tab(course_id: str) -> None:
                             st.session_state["curator_warnings"] = res.get("similar_tasks", [])
                             _set_flash(
                                 "success",
-                                f"Dodano `{pdf_file.name}` do `pending/` "
-                                f"(fragmentów: {res['chunks_indexed']}).",
+                                f"Dodano `{pdf_file.name}` do `pending/` " f"(fragmentów: {res['chunks_indexed']}).",
                             )
                         else:
                             updated = update_material(
@@ -670,35 +659,19 @@ def render_fipa_log_tab(graph: Any, session_id: str, course_id: str) -> None:
         st.info("Brak komunikatów w tej sesji.")
         return
 
-    messages = [
-        msg.model_dump(mode="json") if hasattr(msg, "model_dump") else dict(msg)
-        for msg in acl_log
-    ]
+    messages = [msg.model_dump(mode="json") if hasattr(msg, "model_dump") else dict(msg) for msg in acl_log]
 
     senders = sorted({str(m.get("sender", "")) for m in messages if m.get("sender")})
-    performatives = sorted(
-        {str(m.get("performative", "")) for m in messages if m.get("performative")}
-    )
+    performatives = sorted({str(m.get("performative", "")) for m in messages if m.get("performative")})
 
     col_s, col_p = st.columns(2)
-    selected_senders = (
-        col_s.multiselect("Nadawca", options=senders, default=senders) if senders else []
-    )
-    selected_perfs = (
-        col_p.multiselect("Performative", options=performatives, default=performatives)
-        if performatives
-        else []
-    )
+    selected_senders = col_s.multiselect("Nadawca", options=senders, default=senders) if senders else []
+    selected_perfs = col_p.multiselect("Performative", options=performatives, default=performatives) if performatives else []
 
     active_senders = set(selected_senders) if selected_senders else set(senders)
     active_perfs = set(selected_perfs) if selected_perfs else set(performatives)
 
-    filtered = [
-        m
-        for m in messages
-        if str(m.get("sender", "")) in active_senders
-        and str(m.get("performative", "")) in active_perfs
-    ]
+    filtered = [m for m in messages if str(m.get("sender", "")) in active_senders and str(m.get("performative", "")) in active_perfs]
 
     col_cnt, col_exp, col_dl = st.columns([3, 1.4, 1.6])
     col_cnt.caption(f"Komunikaty: {len(filtered)} / {len(messages)}")
@@ -712,10 +685,7 @@ def render_fipa_log_tab(graph: Any, session_id: str, course_id: str) -> None:
     )
 
     for idx, msg in enumerate(filtered, start=1):
-        title = (
-            f"#{idx} | {msg.get('performative')} | "
-            f"{msg.get('sender')} → {msg.get('receiver')} ({msg.get('protocol')})"
-        )
+        title = f"#{idx} | {msg.get('performative')} | " f"{msg.get('sender')} → {msg.get('receiver')} ({msg.get('protocol')})"
         with st.expander(title, expanded=expand_all):
             st.code(json.dumps(msg, ensure_ascii=False, indent=2), language="json")
 
@@ -727,9 +697,7 @@ def main() -> None:
 
     session_id, course_id = render_sidebar(graph)
 
-    tab_chat, tab_curator, tab_fipa = st.tabs(
-        ["Asystent", "Baza materiałów", "Logi FIPA ACL"]
-    )
+    tab_chat, tab_curator, tab_fipa = st.tabs(["Asystent", "Baza materiałów", "Logi FIPA ACL"])
 
     with tab_chat:
         render_student_tab(graph, session_id, course_id)

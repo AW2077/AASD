@@ -29,6 +29,7 @@ class HistoryEntry(BaseModel):
 class GraphState(TypedDict, total=False):
     # Sesja
     session_id: str
+    course_id: str | None
     task: str
     summary: SessionSummary | None
 

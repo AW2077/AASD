@@ -67,10 +67,7 @@ def extract_text_from_image(
     response = ocr_llm.invoke([message])
     content = response.content
     if isinstance(content, list):
-        return "\n".join(
-            str(part.get("text", part)) if isinstance(part, dict) else str(part)
-            for part in content
-        ).strip()
+        return "\n".join(str(part.get("text", part)) if isinstance(part, dict) else str(part) for part in content).strip()
     return str(content).strip()
 
 
@@ -146,10 +143,7 @@ def interface_node(
                 {
                     "agent": AgentName.INTERFACE.value,
                     "workflow": "WF-1",
-                    "question": (
-                        "Sprawdź i ewentualnie popraw treść odczytaną ze zdjęcia "
-                        "przed rozpoczęciem diagnozy:"
-                    ),
+                    "question": ("Sprawdź i ewentualnie popraw treść odczytaną ze zdjęcia " "przed rozpoczęciem diagnozy:"),
                     "recognized_text": raw_ocr_text,
                 }
             )
@@ -159,9 +153,7 @@ def interface_node(
 
             if isinstance(confirmed_payload, dict):
                 confirmed_task = str(confirmed_payload.get("task", raw_ocr_text)).strip()
-                confirmed_attempt = str(
-                    confirmed_payload.get("attempt", attempt_text)
-                ).strip()
+                confirmed_attempt = str(confirmed_payload.get("attempt", attempt_text)).strip()
             else:
                 confirmed_task = str(confirmed_payload).strip()
                 confirmed_attempt = attempt_text

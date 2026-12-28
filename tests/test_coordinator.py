@@ -4,7 +4,16 @@ from typing import Any
 
 import pytest
 
-from src.agents.coordinator import count_rejection, deliver_error, deliver_hint, deliver_summary, plan_hint, route_diagnosis, route_request
+from src.agents.coordinator import (
+    count_rejection,
+    deliver_error,
+    deliver_hint,
+    deliver_summary,
+    plan_hint,
+    route_diagnosis,
+    route_request,
+    route_result,
+)
 from src.config import MAX_HINT_REPEATS, MAX_REJECTIONS
 from src.schemas.fipa_acl import AgentName, Performative
 from src.schemas.outputs import Citation, DiagnosisResult, HintDraft, SessionSummary
@@ -57,10 +66,62 @@ def test_route_request(extra: dict[str, Any], expected: str) -> None:
         ({"attempt_status": "new_issue"}, "hint"),
         ({"attempt_status": "same_issue"}, "hint"),
         ({"attempt_status": "unclear"}, "hint"),
+        (
+            {
+                "attempt_status": "unclear",
+                "diagnosis": DiagnosisResult(
+                    task_match="same",
+                    matched_task_id="wdwr_zad:Z1",
+                    attempt_status="unclear",
+                    needs_clarification=True,
+                    clarification_question="Od jakiego kroku zacząłeś?",
+                ),
+            },
+            "clarify",
+        ),
+        (
+            {
+                "attempt_status": "unclear",
+                "diagnosis": {
+                    "task_match": "same",
+                    "matched_task_id": "wdwr_zad:Z1",
+                    "attempt_status": "unclear",
+                    "needs_clarification": True,
+                    "clarification_question": "Od jakiego kroku zacząłeś?",
+                },
+            },
+            "clarify",
+        ),
+        (
+            {
+                "attempt_status": "unclear",
+                "diagnosis": DiagnosisResult(
+                    task_match="same",
+                    matched_task_id="wdwr_zad:Z1",
+                    attempt_status="unclear",
+                    needs_clarification=True,
+                    clarification_question="Od jakiego kroku zacząłeś?",
+                ),
+                "clarification": "Zacząłem od wzoru.",
+            },
+            "hint",
+        ),
     ],
 )
 def test_route_diagnosis(extra: dict[str, Any], expected: str) -> None:
     assert route_diagnosis(_state(**extra)) == expected
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ({"error": "x"}, "error"),
+        ({"error": None}, "ok"),
+        ({}, "ok"),
+    ],
+)
+def test_route_result(state: GraphState, expected: str) -> None:
+    assert route_result(state) == expected
 
 
 @pytest.mark.parametrize("status", ["new_issue", "same_issue", "unclear"])
@@ -139,9 +200,10 @@ def test_deliver_hint_does_not_repeat_attempt_on_next_hint_request() -> None:
 
 
 def test_deliver_summary_saves_solved_attempt() -> None:
-    out = deliver_summary(_state(summary=SessionSummary(summary="Rozwiązano.")))
+    out = deliver_summary(_state(summary=SessionSummary(summary="Rozwiązano."), clarification="poprzednie"))
     entry = out["session_history"][0]
     assert (entry.attempt, entry.attempt_status, entry.hint) == (ATTEMPT, "solved", None)
+    assert out["clarification"] is None
     assert out["acl_log"][0].content["action"] == "deliver_summary"
 
 

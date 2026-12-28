@@ -1,6 +1,7 @@
 """Agent Koordynator sesji (SessionCoordinatorAgent).
 
 Steruje przebiegiem jednej tury sesji według stałych reguł (bez LLM):
+- WF-3: kieruje niejasną próbę do osobnego węzła `clarify_node`,
 - WF-5: ustala poziom pomocy; poziom rośnie tylko na prośbę studenta o dalszą pomoc,
 - WF-7: zlicza odrzucenia Weryfikatora i przerywa pętlę po `MAX_REJECTIONS`,
 - WF-8: dopisuje dostarczone wskazówki i rozwiązanie do historii sesji,
@@ -11,7 +12,7 @@ Steruje przebiegiem jednej tury sesji według stałych reguł (bez LLM):
 from typing import Any
 
 from src.config import MAX_HINT_REPEATS, MAX_REJECTIONS
-from src.schemas.fipa_acl import AgentName, Performative, acl
+from src.schemas.fipa_acl import AgentName, Performative, Protocol, acl
 from src.schemas.outputs import HelpLevel
 from src.schemas.state import GraphState, HistoryEntry
 
@@ -46,9 +47,14 @@ def route_request(state: GraphState) -> str:
 
 
 def route_diagnosis(state: GraphState) -> str:
-    """Zwraca error, solved albo hint."""
+    """Zwraca error, clarify, solved albo hint."""
     if state.get("error"):
         return "error"
+    diagnosis = state.get("diagnosis")
+    needs_clarification = bool(diagnosis.get("needs_clarification") if isinstance(diagnosis, dict) else getattr(diagnosis, "needs_clarification", False))
+    already_clarified = bool((state.get("clarification") or "").strip())
+    if state.get("attempt_status") == "unclear" and needs_clarification and not already_clarified:
+        return "clarify"
     return "solved" if state.get("attempt_status") == "solved" else "hint"
 
 
@@ -119,6 +125,7 @@ def deliver_hint(state: GraphState) -> dict[str, Any]:
                 AgentName.COORDINATOR,
                 AgentName.INTERFACE,
                 action="deliver_hint",
+                protocol=Protocol.REQUEST,
                 hint=hint.model_dump(mode="json"),
             )
         ],
@@ -128,6 +135,7 @@ def deliver_hint(state: GraphState) -> dict[str, Any]:
 def deliver_summary(state: GraphState) -> dict[str, Any]:
     """Węzeł LangGraph: przekazuje podsumowanie Pośrednikowi i zapisuje rozwiązanie w historii."""
     return {
+        "clarification": None,
         "session_history": [HistoryEntry(attempt=state.get("attempt", ""), attempt_status="solved")],
         "acl_log": [
             acl(
@@ -136,6 +144,7 @@ def deliver_summary(state: GraphState) -> dict[str, Any]:
                 AgentName.COORDINATOR,
                 AgentName.INTERFACE,
                 action="deliver_summary",
+                protocol=Protocol.REQUEST,
                 summary=state["summary"].model_dump(mode="json"),
             )
         ],
@@ -152,6 +161,7 @@ def deliver_error(state: GraphState) -> dict[str, Any]:
                 AgentName.COORDINATOR,
                 AgentName.INTERFACE,
                 action="deliver_error",
+                protocol=Protocol.REQUEST,
                 reason=state.get("error"),
             )
         ]

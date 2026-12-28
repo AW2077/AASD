@@ -15,13 +15,13 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
-from src.agents.diagnosis import diagnosis_node
+from src.agents.diagnosis import _DiagnosisLLMOutput, _SubgoalEvaluation, clarify_node, diagnosis_node
 from src.agents.tutor import _HintLLMOutput, forward_hint, summary_node, tutor_node
 from src.agents.verifier import verifier_node
 from src.config import MAX_REJECTIONS
 from src.knowledge_base.curator import get_chroma_collection
 from src.schemas.fipa_acl import AgentName, Performative
-from src.schemas.outputs import DiagnosisResult, SessionSummary, VerificationResult
+from src.schemas.outputs import SessionSummary, VerificationResult
 from src.schemas.state import GraphState
 
 SECRET = "TAJNY_WZORZEC_INTEGRACJA_A2_160"
@@ -54,8 +54,19 @@ class FakeLLM:
         return item
 
 
-DIAG_ERR = DiagnosisResult(
-    task_match="same", matched_task_id="wdwr_zad:Z1", attempt_status="new_issue", error_location="krok 1", error_description="Żal liczony po wierszu."
+DIAG_ERR = _DiagnosisLLMOutput(
+    task_match="same",
+    matched_task_id="wdwr_zad:Z1",
+    attempt_status="new_issue",
+    error_location="krok 1",
+    error_description="Żal liczony po wierszu.",
+)
+SOLVED_SUBGOAL = _SubgoalEvaluation(
+    subgoal="Wyznaczenie najlepszej opcji metodą Savage'a",
+    valid_method=True,
+    complete_work=True,
+    has_placeholder_or_gap=False,
+    has_final_answer=True,
 )
 HINT = _HintLLMOutput(text="Sprawdź, względem czego liczysz żal w kryterium Savage'a.", source_ids=[1])
 LEAKY_HINT = _HintLLMOutput(text="Maksymalny żal dla A2 wynosi 320.", source_ids=[1])
@@ -82,6 +93,18 @@ def kb(tmp_path: Path) -> Collection:
     return col
 
 
+def _route_after_diagnosis(state: GraphState) -> str:
+    if state.get("error"):
+        return "error"
+    diag = state.get("diagnosis")
+    needs_clarification = bool(diag.get("needs_clarification")) if isinstance(diag, dict) else bool(getattr(diag, "needs_clarification", False))
+    if state.get("attempt_status") == "unclear" and needs_clarification:
+        return "clarify"
+    if state.get("attempt_status") == "solved":
+        return "solved"
+    return "hint"
+
+
 def _build_graph():
     """Graf z zaślepką Koordynatora."""
 
@@ -94,6 +117,7 @@ def _build_graph():
 
     g = StateGraph(GraphState)
     g.add_node("diagnosis", diagnosis_node)
+    g.add_node("clarify", clarify_node)
     g.add_node("coordinator_level", coordinator_level)
     g.add_node("tutor", tutor_node)
     g.add_node("verifier", verifier_node)
@@ -103,9 +127,10 @@ def _build_graph():
     g.add_edge(START, "diagnosis")
     g.add_conditional_edges(
         "diagnosis",
-        lambda s: "error" if s.get("error") else ("solved" if s["attempt_status"] == "solved" else "hint"),
-        {"error": END, "solved": "summary", "hint": "coordinator_level"},
+        _route_after_diagnosis,
+        {"error": END, "clarify": "clarify", "solved": "summary", "hint": "coordinator_level"},
     )
+    g.add_edge("clarify", "diagnosis")
     g.add_edge("summary", END)
     g.add_edge("coordinator_level", "tutor")
     g.add_conditional_edges("tutor", lambda s: "error" if s.get("error") else "ok", {"error": END, "ok": "verifier"})
@@ -131,7 +156,7 @@ def _trail(result: dict[str, Any]) -> list[tuple[str, str, str]]:
 
 
 def test_happy_path_full_acl_trail_and_no_leak(kb: Collection) -> None:
-    llm = FakeLLM(DiagnosisResult=[DIAG_ERR], _HintLLMOutput=[HINT], VerificationResult=[OK])
+    llm = FakeLLM(_DiagnosisLLMOutput=[DIAG_ERR], _HintLLMOutput=[HINT], VerificationResult=[OK])
     result, _ = _run(llm, kb)
 
     assert result["approved_hint"].citations[0].source_file == "wdwr02sli.pdf"
@@ -149,12 +174,12 @@ def test_happy_path_full_acl_trail_and_no_leak(kb: Collection) -> None:
     assert SECRET not in json.dumps({k: v for k, v in result.items() if k != "acl_log"}, default=str)
     assert SECRET not in json.dumps([m.model_dump(mode="json") for m in result["acl_log"]])
     assert SECRET not in llm.prompts["_HintLLMOutput"][0]
-    assert SECRET in llm.prompts["DiagnosisResult"][0]
+    assert SECRET in llm.prompts["_DiagnosisLLMOutput"][0]
     assert SECRET in llm.prompts["VerificationResult"][0]
 
 
 def test_reject_then_approve_passes_review_notes_to_tutor(kb: Collection) -> None:
-    llm = FakeLLM(DiagnosisResult=[DIAG_ERR], _HintLLMOutput=[LEAKY_HINT, HINT], VerificationResult=[NO, OK])
+    llm = FakeLLM(_DiagnosisLLMOutput=[DIAG_ERR], _HintLLMOutput=[LEAKY_HINT, HINT], VerificationResult=[NO, OK])
     result, _ = _run(llm, kb)
     assert result["approved_hint"] is not None and result["rejection_count"] == 1
     assert "Zdradza wynik." in llm.prompts["_HintLLMOutput"][1]
@@ -163,20 +188,20 @@ def test_reject_then_approve_passes_review_notes_to_tutor(kb: Collection) -> Non
 
 
 def test_gotowiec_blocked_by_verifier_even_if_llm_approves(kb: Collection) -> None:
-    llm = FakeLLM(DiagnosisResult=[DIAG_ERR], _HintLLMOutput=[LEAKY_HINT, HINT], VerificationResult=[OK, OK])
+    llm = FakeLLM(_DiagnosisLLMOutput=[DIAG_ERR], _HintLLMOutput=[LEAKY_HINT, HINT], VerificationResult=[OK, OK])
     result, _ = _run(llm, kb)
     assert "320" not in result["approved_hint"].text  # pierwszy szkic odrzucony przez kontrolę liczb
 
 
 def test_rejection_limit_escalates(kb: Collection) -> None:
-    llm = FakeLLM(DiagnosisResult=[DIAG_ERR], _HintLLMOutput=[LEAKY_HINT] * MAX_REJECTIONS, VerificationResult=[NO] * MAX_REJECTIONS)
+    llm = FakeLLM(_DiagnosisLLMOutput=[DIAG_ERR], _HintLLMOutput=[LEAKY_HINT] * MAX_REJECTIONS, VerificationResult=[NO] * MAX_REJECTIONS)
     result, _ = _run(llm, kb)
     assert result.get("approved_hint") is None and result["error"] == "limit odrzuceń"
 
 
 def test_level3_without_reference_escalates_wf10(kb: Collection) -> None:
-    none_diag = DiagnosisResult(task_match="none", attempt_status="new_issue", error_description="x")
-    llm = FakeLLM(DiagnosisResult=[none_diag], _HintLLMOutput=[HINT], VerificationResult=[OK])
+    none_diag = _DiagnosisLLMOutput(task_match="none", attempt_status="new_issue", error_description="x")
+    llm = FakeLLM(_DiagnosisLLMOutput=[none_diag], _HintLLMOutput=[HINT], VerificationResult=[OK])
     result, _ = _run(llm, kb, attempt="inna treść zadania zupełnie spoza banku, więc brak wzorca", help_level=3, task="Zadanie spoza banku o grach.")
     assert "poziom 3" in result["error"]
     assert "VerificationResult" not in llm.prompts  # Weryfikator nie był uruchomiony
@@ -184,14 +209,20 @@ def test_level3_without_reference_escalates_wf10(kb: Collection) -> None:
 
 
 def test_solved_goes_to_summary(kb: Collection) -> None:
-    solved = DiagnosisResult(task_match="same", matched_task_id="wdwr_zad:Z1", attempt_status="solved")
+    solved = _DiagnosisLLMOutput(
+        task_match="same",
+        matched_task_id="wdwr_zad:Z1",
+        attempt_status="solved",
+        subgoals=[SOLVED_SUBGOAL.subgoal],
+        evaluations=[SOLVED_SUBGOAL],
+    )
     summary = SessionSummary(summary="Rozwiązano.", key_concepts=["Savage"])
-    result, _ = _run(FakeLLM(DiagnosisResult=[solved], SessionSummary=[summary]), kb)
+    result, _ = _run(FakeLLM(_DiagnosisLLMOutput=[solved], SessionSummary=[summary]), kb)
     assert result["summary"] == summary and not result.get("hint_draft")
 
 
 def test_clarification_interrupt_then_hint(kb: Collection) -> None:
-    llm = FakeLLM(DiagnosisResult=[DIAG_ERR], _HintLLMOutput=[HINT], VerificationResult=[OK])
+    llm = FakeLLM(_DiagnosisLLMOutput=[DIAG_ERR], _HintLLMOutput=[HINT], VerificationResult=[OK])
     graph = _build_graph()
     config = {"configurable": {"thread_id": "t2", "llm": llm, "collection": kb}}
     paused = graph.invoke({"session_id": "s1", "task": TASK, "attempt": "nie wiem"}, config)
@@ -201,10 +232,17 @@ def test_clarification_interrupt_then_hint(kb: Collection) -> None:
     assert "Doprecyzowanie studenta" in final["attempt"]
 
 
-@pytest.mark.parametrize("failing", ["DiagnosisResult", "_HintLLMOutput", "VerificationResult"])
+@pytest.mark.parametrize("failing", ["_DiagnosisLLMOutput", "_HintLLMOutput", "VerificationResult"])
 def test_llm_failure_in_any_agent_stops_with_failure(kb: Collection, failing: str) -> None:
-    queues: dict[str, list[Any]] = {"DiagnosisResult": [DIAG_ERR], "_HintLLMOutput": [HINT], "VerificationResult": [OK]}
+    queues: dict[str, list[Any]] = {"_DiagnosisLLMOutput": [DIAG_ERR], "_HintLLMOutput": [HINT], "VerificationResult": [OK]}
     queues[failing] = [RuntimeError("503 Groq")]
     result, _ = _run(FakeLLM(**queues), kb)
-    assert "503 Groq" in result["error"] and result.get("approved_hint") is None
-    assert _trail(result)[-1][0] == Performative.FAILURE.value
+    assert result["error"] and result.get("approved_hint") is None
+    last_msg = result["acl_log"][-1]
+    assert last_msg.performative == Performative.FAILURE
+    if failing == "_DiagnosisLLMOutput":
+        # WF-10: bezpieczny komunikat dla studenta, szczegół techniczny tylko w ACL
+        assert "503 Groq" not in result["error"]
+        assert "503 Groq" in str(last_msg.content.get("technical_reason", ""))
+    else:
+        assert "503 Groq" in result["error"]

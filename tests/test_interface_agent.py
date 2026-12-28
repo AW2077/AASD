@@ -59,9 +59,7 @@ def test_followup_turn_logs_submit_attempt() -> None:
         "task": "Oblicz pochodną f(x) = x^2 * sin(x).",
         "attempt": "Poprawiłem: 2x * sin(x) + x^2 * cos(x).",
         "next_hint_request": False,
-        "session_history": [
-            HistoryEntry(attempt="Policzyłem 2x * cos(x).", attempt_status="new_issue")
-        ],
+        "session_history": [HistoryEntry(attempt="Policzyłem 2x * cos(x).", attempt_status="new_issue")],
     }
 
     result = interface_node(state)

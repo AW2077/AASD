@@ -177,7 +177,9 @@ def test_pending_approved_withdraw_lifecycle_on_single_file(
     assert add_res["chunks_indexed"] > 0
     assert (materials_dir / "pending" / folder / source_pdf.name).exists()
     assert not (materials_dir / "approved" / folder / source_pdf.name).exists()
-    assert list_materials(materials_dir) == [{"filename": source_pdf.name, "doc_type": doc_type, "status": "pending"}]
+    assert list_materials(materials_dir) == [
+        {"filename": source_pdf.name, "doc_type": doc_type, "status": "pending", "course_id": None, "use_gemini_ocr": False}
+    ]
     assert retrieve_knowledge("zadanie lub kryterium lub decyzja", requester=AgentName.TUTOR, collection=collection) == []
 
     # 2. Zatwierdzenie -> przeniesienie do approved/ i widoczność w retrieverze
@@ -189,7 +191,9 @@ def test_pending_approved_withdraw_lifecycle_on_single_file(
     )
     assert approved_path.exists()
     assert not (materials_dir / "pending" / folder / source_pdf.name).exists()
-    assert list_materials(materials_dir) == [{"filename": source_pdf.name, "doc_type": doc_type, "status": "approved"}]
+    assert list_materials(materials_dir) == [
+        {"filename": source_pdf.name, "doc_type": doc_type, "status": "approved", "course_id": None, "use_gemini_ocr": False}
+    ]
     approved_hits = retrieve_knowledge(
         "zadanie kryterium decyzja lub strategia",
         requester=AgentName.TUTOR,
@@ -208,5 +212,7 @@ def test_pending_approved_withdraw_lifecycle_on_single_file(
     )
     assert (materials_dir / "pending" / folder / source_pdf.name).exists()
     assert not (materials_dir / "approved" / folder / source_pdf.name).exists()
-    assert list_materials(materials_dir) == [{"filename": source_pdf.name, "doc_type": doc_type, "status": "pending"}]
+    assert list_materials(materials_dir) == [
+        {"filename": source_pdf.name, "doc_type": doc_type, "status": "pending", "course_id": None, "use_gemini_ocr": False}
+    ]
     assert retrieve_knowledge("zadanie kryterium decyzja lub strategia", requester=AgentName.TUTOR, collection=collection) == []
