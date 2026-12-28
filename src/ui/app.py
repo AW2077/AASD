@@ -152,15 +152,24 @@ def format_citations(citations: list[Any]) -> str:
     return ", ".join(parts)
 
 
+def _on_select_saved_session() -> None:
+    selected = st.session_state.get("saved_session_select")
+    if selected and selected != "(bieżąca)":
+        st.session_state.session_id = selected
+
+
 def render_sidebar(graph: Any) -> tuple[str, str]:
     st.sidebar.title("QuadAgents")
     st.sidebar.caption("Asystent rozwiązywania zadań")
 
     if "session_id" not in st.session_state:
         st.session_state.session_id = f"session-{uuid4().hex[:8]}"
+    if "saved_session_select" not in st.session_state:
+        st.session_state.saved_session_select = "(bieżąca)"
 
     if st.sidebar.button("Nowa sesja", type="primary", use_container_width=True):
         st.session_state.session_id = f"session-{uuid4().hex[:8]}"
+        st.session_state.saved_session_select = "(bieżąca)"
         st.session_state.pop("pending_delete_key", None)
         st.rerun()
 
@@ -176,10 +185,14 @@ def render_sidebar(graph: Any) -> tuple[str, str]:
     saved_sessions = list_saved_sessions()
     if saved_sessions:
         options = ["(bieżąca)"] + saved_sessions
-        selected = st.sidebar.selectbox("Zapisane sesje", options=options, index=0)
-        if selected != "(bieżąca)" and selected != st.session_state.session_id:
-            st.session_state.session_id = selected
-            st.rerun()
+        if st.session_state.saved_session_select not in options:
+            st.session_state.saved_session_select = "(bieżąca)"
+        st.sidebar.selectbox(
+            "Zapisane sesje",
+            options=options,
+            key="saved_session_select",
+            on_change=_on_select_saved_session,
+        )
 
     manual_id = st.sidebar.text_input("ID sesji", value=st.session_state.session_id)
     if manual_id.strip() and manual_id.strip() != st.session_state.session_id:
