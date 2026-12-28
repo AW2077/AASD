@@ -318,6 +318,7 @@ def diagnosis_node(
         result: dict[str, Any] = {
             "attempt_status": diagnosis.attempt_status,
             "diagnosis": diagnosis,
+            "has_reference": bool(reference_text) and diagnosis.task_match != "none",
             "acl_log": new_acl,
         }
         if applied_clarification is not None:

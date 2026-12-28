@@ -12,7 +12,7 @@ from typing import Annotated, TypedDict
 from pydantic import BaseModel, Field
 
 from src.schemas.fipa_acl import ACLMessage
-from src.schemas.outputs import AttemptStatus, DiagnosisResult, HelpLevel, HintDraft, SessionSummary
+from src.schemas.outputs import AttemptStatus, Citation, DiagnosisResult, HelpLevel, HintDraft, SessionSummary
 
 
 class HistoryEntry(BaseModel):
@@ -22,6 +22,7 @@ class HistoryEntry(BaseModel):
     attempt_status: AttemptStatus
     help_level: HelpLevel | None = None
     hint: str | None = None
+    citations: list[Citation] = Field(default_factory=list)
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -40,6 +41,7 @@ class GraphState(TypedDict, total=False):
     # Diagnoza (DiagnosisAgent, WF-2, WF-3)
     attempt_status: AttemptStatus
     diagnosis: DiagnosisResult | None
+    has_reference: bool
 
     # Wskazówki (SessionCoordinatorAgent / TutorAgent / VerifierAgent, WF-4 – WF-7, WF-10)
     help_level: HelpLevel

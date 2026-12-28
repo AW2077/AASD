@@ -5,6 +5,7 @@ langchain-google-genai>=4.5.4,<5
 langchain-groq>=1.2.1,<2
 
 chromadb>=1.5.9,<2
+tokenizers>=0.20,<1
 pydantic>=2.14,<3
 
 streamlit>=1.68,<2

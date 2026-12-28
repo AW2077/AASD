@@ -108,6 +108,34 @@ graph TD
 Przy prośbie o następną wskazówkę węzeł `analyze_attempt` nie wywołuje
 Diagnosty, tylko podnosi poziom pomocy.
 
+## Przebieg sesji w aplikacji (`src/graph/workflow.py`)
+
+`build_graph(checkpointer)` łączy agentów z `src/agents` w graf używany przez interfejs Streamlit.
+Jedno wywołanie grafu to jedna tura: próba studenta albo prośba o dalszą pomoc.
+
+```mermaid
+graph TD
+    START --> interface
+    interface -->|nowa próba| diagnosis
+    interface -->|dalsza pomoc| plan_hint
+    interface -->|błąd| END
+    diagnosis -->|rozwiązane| summarize --> deliver_summary --> END
+    diagnosis -->|wymagana wskazówka| plan_hint --> tutor --> verifier
+    verifier -->|zatwierdzono| forward_hint --> deliver_hint --> END
+    verifier -->|odrzucono| count_rejection --> tutor
+    count_rejection -->|limit odrzuceń| deliver_error --> END
+```
+
+Błąd w węzłach `diagnosis`, `plan_hint`, `tutor`, `verifier` i `summarize` także prowadzi do `deliver_error`.
+
+Zasady Koordynatora (`src/agents/coordinator.py`):
+
+- nowy błąd studenta ustawia poziom 1, a powtórzony błąd zachowuje bieżący poziom,
+- poziom rośnie tylko po kliknięciu „Więcej pomocy”, maksymalnie do 3 (do 2, gdy zadanie nie ma wzorca rozwiązania),
+- na najwyższym poziomie student może poprosić jeszcze o `MAX_HINT_REPEATS` wskazówek,
+- szkic odrzucony `MAX_REJECTIONS` razy kończy turę komunikatem o błędzie,
+- nieudana tura nie zużywa poziomu ani limitu wskazówek.
+
 ## Podział modeli (darmowe limity API)
 
 | Zadanie | Dostawca | Domyślny model | Zmienna w `.env` |
@@ -141,6 +169,7 @@ pytest tests -x -q                                           # zatrzymanie na pi
 | `tests/test_diagnosis_agent.py` | Diagnosta: `same` / `variant` / `none`, `interrupt()` i wznowienie, brak wycieku wzorca, awarie API (WF-2, WF-3, WF-4, WF-10) |
 | `tests/test_tutor_agent.py` | Doradca: wskazówki na poziomach 1–3, cytaty z metadanych materiałów, blokada poziomu 3 bez wzorca, poprawka po odrzuceniu, podsumowanie, awarie (WF-4, WF-5, WF-9, WF-10) |
 | `tests/test_verifier_agent.py` | Weryfikator: akceptacja i odrzucenie, kontrola cytatów i liczb ze wzorca, brak zmiany `rejection_count`, awarie (WF-6, WF-7, WF-10) |
+| `tests/test_coordinator.py` | Koordynator: poziomy pomocy, limity wskazówek i odrzuceń, historia sesji, komunikaty o błędach (WF-5, WF-7, WF-8, WF-10) |
 
 ### Test integracyjny
 
@@ -153,6 +182,8 @@ pytest tests -x -q                                           # zatrzymanie na pi
 - doprecyzowanie przez `interrupt()` i wznowienie przez `Command(resume=...)` (WF-3),
 - blokadę poziomu 3 bez wzorca, ścieżkę `solved` -> podsumowanie (WF-9),
 - awarię LLM w każdym z trzech agentów (WF-10).
+
+`tests/test_workflow.py` sprawdza pełny graf sesji w wielu turach: od pierwszej wskazówki do podsumowania, limity, doprecyzowanie, powrót po awarii i wznowienie sesji z SQLite.
 
 ### Test na prawdziwym API (opcjonalny)
 
