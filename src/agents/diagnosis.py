@@ -76,7 +76,7 @@ def _quick_clarity_question(task_text: str, student_attempt: str) -> str | None:
 
     attempt_clean = student_attempt.strip()
     if len(attempt_clean) < 8:
-        return "Widzę treść zadania, ale brakuje Twojej próby rozwiązania. " "Napisz proszę, od jakiego wzoru lub kroku zaczynasz i jaki wynik otrzymałeś."
+        return "Widzę treść zadania, ale brakuje Twojej próby rozwiązania. Napisz proszę, od jakiego wzoru lub kroku zaczynasz i jaki wynik otrzymałeś."
 
     trivial_phrases = {
         "nie wiem",
@@ -88,9 +88,7 @@ def _quick_clarity_question(task_text: str, student_attempt: str) -> str | None:
         "jak to zrobić",
     }
     if attempt_clean.lower().rstrip(".!?") in trivial_phrases:
-        return (
-            "Napisz proszę, który element zadania sprawia największą trudność " "lub pokaż chociaż pierwszy krok obliczeń, żebym mógł dokładnie wskazać błąd."
-        )
+        return "Napisz proszę, który element zadania sprawia największą trudność lub pokaż chociaż pierwszy krok obliczeń, żebym mógł dokładnie wskazać błąd."
     return None
 
 
@@ -102,7 +100,7 @@ def _format_previous_diagnosis(prev: DiagnosisResult | dict[str, Any] | None) ->
         data = prev.model_dump()
     else:
         data = dict(prev)
-    return f"status={data.get('attempt_status')}, " f"miejsce={data.get('error_location')}, " f"opis={data.get('error_description')}"
+    return f"status={data.get('attempt_status')}, miejsce={data.get('error_location')}, opis={data.get('error_description')}"
 
 
 def _ask_student_clarification(
