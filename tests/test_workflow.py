@@ -13,19 +13,22 @@ from langgraph.types import Command
 
 from src.agents.diagnosis import _DiagnosisLLMOutput, _SubgoalEvaluation
 from src.agents.tutor import _HintLLMOutput
+from src.agents.verifier import _VerifierLLMOutput
 from src.config import MAX_REJECTIONS
 from src.graph.workflow import build_graph
 from src.knowledge_base.curator import get_chroma_collection
 from src.schemas import CHECKPOINT_TYPES
 from src.schemas.fipa_acl import AgentName, Performative
-from src.schemas.outputs import AttemptStatus, SessionSummary, VerificationResult
+from src.schemas.outputs import AttemptStatus, SessionSummary
 
 TASK = "Z1. Dla tabeli zysków wybierz najlepszą opcję A1, A2, A3, A4 zgodnie z kryterium minimalizacji maksymalnego żalu."
 ATTEMPT = "Liczę żal względem wiersza, wychodzi mi A3 bo ma najmniejszą sumę."
 
-OK = VerificationResult(approved=True, reveals_solution=False, consistent_with_materials=True)
-NO = VerificationResult(approved=False, reveals_solution=True, consistent_with_materials=True, review_notes="Zdradza wynik.")
-SUMMARY = SessionSummary(summary="Rozwiązano.", key_concepts=["Savage"])
+_CHECKS = dict(objective_direction_ok=True, definition_accuracy_ok=True, requested_parts_ok=True, is_substantively_new=True)
+EVIDENCE = "żal to różnica między najlepszym wynikiem w kolumnie a wynikiem decyzji"
+OK = _VerifierLLMOutput(evidence_from_source=EVIDENCE, reveals_solution=False, consistent_with_materials=True, **_CHECKS)
+NO = _VerifierLLMOutput(evidence_from_source=EVIDENCE, reveals_solution=True, consistent_with_materials=True, review_notes="Zdradza wynik.", **_CHECKS)
+SUMMARY = SessionSummary(summary="Rozwiązano.", key_concepts=["minimalizacja maksymalnego żalu"])
 
 
 def _diag(status: AttemptStatus = "new_issue") -> _DiagnosisLLMOutput:
@@ -60,7 +63,7 @@ class FakeLLM:
         self.queues = {
             _DiagnosisLLMOutput: list(diagnoses),
             _HintLLMOutput: list(hints),
-            VerificationResult: list(verdicts),
+            _VerifierLLMOutput: list(verdicts),
             SessionSummary: list(summaries),
         }
 
@@ -181,7 +184,7 @@ def test_clarification_pause_and_resume(kb: Collection) -> None:
     assert session.more_help()["help_level"] == 2
 
 
-@pytest.mark.parametrize("failing", [_DiagnosisLLMOutput, _HintLLMOutput, VerificationResult])
+@pytest.mark.parametrize("failing", [_DiagnosisLLMOutput, _HintLLMOutput, _VerifierLLMOutput])
 def test_agent_failure_is_reported_and_next_turn_recovers(kb: Collection, failing: type) -> None:
     llm = FakeLLM([_diag()] * 2, [_hint("x")] * 2, [OK] * 2)
     llm.queues[failing].insert(0, RuntimeError("503 Groq"))
@@ -189,12 +192,8 @@ def test_agent_failure_is_reported_and_next_turn_recovers(kb: Collection, failin
     failed = session.submit()
     assert failed["error"] and not failed["session_history"]
     assert failed["acl_log"][-1].content["action"] == "deliver_error"
-    if failing is _DiagnosisLLMOutput:
-        # WF-10: bezpieczny komunikat dla studenta, szczegół techniczny tylko w ACL
-        assert "503 Groq" not in failed["error"]
-        assert any("503 Groq" in str(m.content.get("technical_reason", "")) for m in failed["acl_log"])
-    else:
-        assert "503 Groq" in failed["error"]
+    assert "503 Groq" not in failed["error"]
+    assert any("503 Groq" in str(m.content.get("technical_reason", "")) for m in failed["acl_log"])
 
     recovered = session.submit()
     assert recovered["error"] is None and recovered["approved_hint"] is not None
@@ -202,7 +201,8 @@ def test_agent_failure_is_reported_and_next_turn_recovers(kb: Collection, failin
 
 def test_failed_summary_can_be_retried(kb: Collection) -> None:
     session = Session(FakeLLM([_diag("solved")] * 2, summaries=[RuntimeError("503 Groq"), SUMMARY]), kb)
-    assert "503 Groq" in session.submit()["error"]
+    failed = session.submit()
+    assert failed["error"] and "503 Groq" not in failed["error"]
     assert session.submit()["summary"] == SUMMARY
 
 

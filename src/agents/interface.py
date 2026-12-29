@@ -143,7 +143,7 @@ def interface_node(
                 {
                     "agent": AgentName.INTERFACE.value,
                     "workflow": "WF-1",
-                    "question": ("Sprawdź i ewentualnie popraw treść odczytaną ze zdjęcia " "przed rozpoczęciem diagnozy:"),
+                    "question": ("Sprawdź i ewentualnie popraw treść odczytaną ze zdjęcia przed rozpoczęciem diagnozy:"),
                     "recognized_text": raw_ocr_text,
                 }
             )
