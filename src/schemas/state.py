@@ -49,6 +49,9 @@ class GraphState(TypedDict, total=False):
     hint_draft: HintDraft | None
     approved_hint: HintDraft | None
     review_notes: str | None
+    # fragmenty użyte przez Doradcę w tej turze
+    hint_chunks: list[dict] | None
+    rejected_chunk_ids: list[str]
     rejection_count: int
     hint_repeat_count: int
     next_hint_request: bool

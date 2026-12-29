@@ -56,6 +56,7 @@ class HintDraft(BaseModel):
     level: HelpLevel = Field(description="Poziom pomocy, na którym wygenerowano wskazówkę.")
     text: str = Field(description="Jedna wskazówka dla studenta; nie może zawierać gotowego rozwiązania ani wyniku.")
     citations: list[Citation] = Field(min_length=1, description="Co najmniej jedno źródło (plik + slajd/strona) z zatwierdzonych materiałów.")
+    supporting_quote: str | None = Field(default=None, description="Dosłowny wycinek z cytowanego materiału, którego zastosowaniem jest wskazówka.")
 
 
 class VerificationResult(BaseModel):

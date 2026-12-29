@@ -89,6 +89,8 @@ def plan_hint(state: GraphState) -> dict[str, Any]:
         "hint_draft": None,
         "approved_hint": None,
         "review_notes": None,
+        "hint_chunks": None,
+        "rejected_chunk_ids": [],
         "rejection_count": 0,
         "clarification": None,
     }

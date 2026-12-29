@@ -153,10 +153,72 @@ def test_tutor_logs_propose_to_verifier(kb: Collection) -> None:
     assert (last.performative, last.sender, last.receiver) == (Performative.PROPOSE, AgentName.TUTOR, AgentName.VERIFIER)
 
 
-def test_llm_exception_is_wf10_failure(kb: Collection) -> None:
+def test_llm_exception_is_wf10_failure_without_raw_api_error(kb: Collection) -> None:
     out = tutor_node(_state(1), _cfg(FakeLLM(error=RuntimeError("503 Groq")), kb))  # type: ignore[arg-type]
-    assert "503 Groq" in out["error"] and out["hint_draft"] is None
-    assert out["acl_log"][-1].performative == Performative.FAILURE
+    assert out["hint_draft"] is None and "503 Groq" not in out["error"]
+    last = out["acl_log"][-1]
+    assert last.performative == Performative.FAILURE and "503 Groq" in last.content["technical_reason"]
+
+
+def test_rate_limit_is_retried_then_mapped_to_polish_message(kb: Collection) -> None:
+    class RateLimited(FakeLLM):
+        calls = 0
+
+        def invoke(self, messages: list[BaseMessage], **_: Any) -> Any:
+            RateLimited.calls += 1
+            raise RuntimeError("Error code: 429 - rate_limit_exceeded, tokens per minute (TPM): Limit 8000, https://console.groq.com/settings/billing")
+
+    cfg = _cfg(RateLimited(), kb)
+    cfg["configurable"]["llm_retry_backoff"] = 0
+    out = tutor_node(_state(1), cfg)  # type: ignore[arg-type]
+    assert RateLimited.calls == 3
+    assert "limit" in out["error"] and "billing" not in out["error"] and "429" not in out["error"]
+
+
+def test_supporting_quote_kept_and_latex_delimiters_normalized(kb: Collection) -> None:
+    llm = FakeLLM(
+        hint=_HintLLMOutput(
+            supporting_quote="żal to różnica między najlepszym wynikiem w kolumnie a wynikiem decyzji",
+            text="Policz \\(r_{ij}\\) zgodnie z definicją [1].",
+            source_ids=[1],
+        )
+    )
+    draft = tutor_node(_state(2), _cfg(llm, kb))["hint_draft"]  # type: ignore[arg-type]
+    assert draft.text == "Policz $r_{ij}$ zgodnie z definicją."
+    assert draft.supporting_quote and "kolumnie" in draft.supporting_quote
+
+
+def test_insufficient_materials_exits_wf10_without_citation(kb: Collection) -> None:
+    llm = FakeLLM(hint=_HintLLMOutput(materials_sufficient=False, missing_concepts=["optimum Pareto"]))
+    out = tutor_node(_state(1), _cfg(llm, kb))  # type: ignore[arg-type]
+    assert out["hint_draft"] is None and "optimum Pareto" in out["error"]
+    assert out["acl_log"][-1].content["action"] == "hint_failed_insufficient_materials"
+
+
+def test_revision_reuses_cached_chunks_without_new_query(kb: Collection) -> None:
+    first = tutor_node(_state(1), _cfg(_hint_llm(), kb))  # type: ignore[arg-type]
+    state = _state(1, review_notes="Za dużo.", hint_draft=first["hint_draft"], hint_chunks=first["hint_chunks"])
+    out = tutor_node(state, _cfg(_hint_llm(), kb))  # type: ignore[arg-type]
+    assert out["hint_draft"] is not None
+    assert not any(m.performative == Performative.QUERY_REF for m in out["acl_log"])
+
+
+def test_revision_without_new_chunks_breaks_rejection_loop(kb: Collection) -> None:
+    first = tutor_node(_state(1), _cfg(_hint_llm(), kb))  # type: ignore[arg-type]
+    all_ids = [c["chunk_id"] for c in first["hint_chunks"]] + ["m1", "m2"]
+    state = _state(1, review_notes="Źródło nie pasuje.", hint_draft=first["hint_draft"], hint_chunks=first["hint_chunks"], rejected_chunk_ids=all_ids)
+    llm = _hint_llm()
+    out = tutor_node(state, _cfg(llm, kb))  # type: ignore[arg-type]
+    assert out["hint_draft"] is None and out["acl_log"][-1].content["action"] == "hint_failed_no_new_materials"
+    assert not llm.prompts
+
+
+def test_prompt_contains_universal_rules(kb: Collection) -> None:
+    llm = _hint_llm()
+    tutor_node(_state(1), _cfg(llm, kb))  # type: ignore[arg-type]
+    system = str(llm.prompts[-1][0].content)
+    for rule in ("supporting_quote", "materials_sufficient", "podpunktów", "gotowy wynik", "fragment 3", "$...$"):
+        assert rule in system
 
 
 def test_missing_diagnosis_is_failure(kb: Collection) -> None:
@@ -177,7 +239,7 @@ def test_summary_wf9(kb: Collection) -> None:
     llm = FakeLLM(summary=expected)
     state = _state(
         1,
-        session_history=[HistoryEntry(attempt="x", attempt_status="new_issue", help_level=1, hint="WSKAZÓWKA_1")],
+        session_history=[HistoryEntry(attempt="x", attempt_status="new_issue", help_level=1, hint="WSKAZÓWKA_1: kryterium Savage'a")],
     )
     state["diagnosis"] = _diag().model_copy(update={"attempt_status": "solved"})
     out = summary_node(state, _cfg(llm, kb))  # type: ignore[arg-type]
@@ -188,4 +250,13 @@ def test_summary_wf9(kb: Collection) -> None:
 
 def test_summary_failure_wf10(kb: Collection) -> None:
     out = summary_node(_state(1), _cfg(FakeLLM(error=RuntimeError("boom")), kb))  # type: ignore[arg-type]
-    assert "boom" in out["error"] and "summary" not in out
+    assert out["error"] and "boom" not in out["error"] and "summary" not in out
+    assert "boom" in out["acl_log"][-1].content["technical_reason"]
+
+
+def test_summary_filters_side_concepts_and_logs_query(kb: Collection) -> None:
+    returned = SessionSummary(summary="Ok.", key_concepts=["minimalizacja maksymalnego żalu", "kryterium Hurwicza", "kryterium Savage'a"])
+    out = summary_node(_state(1), _cfg(FakeLLM(summary=returned), kb))  # type: ignore[arg-type]
+    assert out["summary"].key_concepts == ["minimalizacja maksymalnego żalu"]
+    performatives = [m.performative for m in out["acl_log"]]
+    assert Performative.QUERY_REF in performatives and performatives.count(Performative.INFORM) == 2

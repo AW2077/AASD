@@ -136,6 +136,14 @@ Zasady Koordynatora (`src/agents/coordinator.py`):
 - szkic odrzucony `MAX_REJECTIONS` razy kończy turę komunikatem o błędzie,
 - nieudana tura nie zużywa poziomu ani limitu wskazówek.
 
+Doradca i Weryfikator (`src/agents/tutor.py`, `src/agents/verifier.py`):
+
+- Doradca opiera wskazówkę na dosłownym fragmencie materiału (`supporting_quote`); gdy żaden fragment nie pasuje, kończy turę komunikatem zamiast cytować coś na siłę,
+- przy poprawce po odrzuceniu Doradca korzysta z już pobranych fragmentów i pomija te, które Weryfikator odrzucił,
+- Weryfikator najpierw wskazuje zdanie ze źródła potwierdzające wskazówkę, a potem sprawdza kierunek celu zadania, poprawność definicji, pokrycie podpunktów i to, czy wskazówka nie powtarza poprzednich,
+- decyzję o zatwierdzeniu podejmuje kod: wskazówka przechodzi tylko wtedy, gdy wszystkie kontrole są pozytywne i nie zawiera liczb ze wzorca rozwiązania,
+- błędy API (np. limit zapytań na Groq) są ponawiane, a student widzi krótki komunikat po polsku; szczegóły trafiają do logu ACL.
+
 ## Podział modeli (darmowe limity API)
 
 | Zadanie | Dostawca | Domyślny model | Zmienna w `.env` |
@@ -154,7 +162,7 @@ Testy używają `pytest`.
 Testy jednostkowe i integracyjny działają bez kluczy API (mock LLM), a baza wiedzy to tymczasowa kolekcja ChromaDB tworzona w `tmp_path`.
 
 ```bash
-pytest tests -q --ignore=tests/test_diagnosis_groq_live.py   # wszystkie testy offline
+pytest tests -q -m "not llm" --ignore=tests/test_diagnosis_groq_live.py   # wszystkie testy offline
 pytest tests/test_tutor_agent.py -q                          # jeden plik
 pytest tests -q -k "wf10"                                    # wybrane scenariusze
 pytest tests -x -q                                           # zatrzymanie na pierwszym błędzie
@@ -167,8 +175,8 @@ pytest tests -x -q                                           # zatrzymanie na pi
 | `tests/test_curator_real_materials.py` | Podział PDF na zadania, wykrywanie wariantów, cykl pending -> approved -> withdraw (WF-11) |
 | `tests/test_kb_safety.py` | Izolacja dostępu: `TutorAgent` nie czyta `reference_solution`, pliki pending są niewidoczne (WF-4, WF-11) |
 | `tests/test_diagnosis_agent.py` | Diagnosta: `same` / `variant` / `none`, `interrupt()` i wznowienie, brak wycieku wzorca, awarie API (WF-2, WF-3, WF-4, WF-10) |
-| `tests/test_tutor_agent.py` | Doradca: wskazówki na poziomach 1–3, cytaty z metadanych materiałów, blokada poziomu 3 bez wzorca, poprawka po odrzuceniu, podsumowanie, awarie (WF-4, WF-5, WF-9, WF-10) |
-| `tests/test_verifier_agent.py` | Weryfikator: akceptacja i odrzucenie, kontrola cytatów i liczb ze wzorca, brak zmiany `rejection_count`, awarie (WF-6, WF-7, WF-10) |
+| `tests/test_tutor_agent.py` | Doradca: wskazówki na poziomach 1–3, cytaty z metadanych materiałów, blokada poziomu 3 bez wzorca, brak pasujących materiałów, poprawka po odrzuceniu bez ponownego wyszukiwania, filtr pojęć w podsumowaniu, awarie API (WF-4, WF-5, WF-9, WF-10) |
+| `tests/test_verifier_agent.py` | Weryfikator: akceptacja i odrzucenie, kontrola cytatów, dowodu ze źródła i liczb ze wzorca, powtórzone wskazówki, warianty zadań, brak zmiany `rejection_count`, awarie API (WF-6, WF-7, WF-8, WF-10) |
 | `tests/test_coordinator.py` | Koordynator: poziomy pomocy, limity wskazówek i odrzuceń, historia sesji, komunikaty o błędach (WF-5, WF-7, WF-8, WF-10) |
 
 ### Test integracyjny
@@ -185,12 +193,13 @@ pytest tests -x -q                                           # zatrzymanie na pi
 
 `tests/test_workflow.py` sprawdza pełny graf sesji w wielu turach: od pierwszej wskazówki do podsumowania, limity, doprecyzowanie, powrót po awarii i wznowienie sesji z SQLite.
 
-### Test na prawdziwym API (opcjonalny)
+### Testy na prawdziwym API (opcjonalne)
 
-`tests/test_diagnosis_groq_live.py` wywołuje Groq i wymaga `GROQ_API_KEY` w `.env`. Używa własnej tymczasowej bazy, więc nie wymaga zbudowanego `data/chroma_db/`. 
+`tests/test_diagnosis_groq_live.py` (Diagnosta) i `tests/test_tutor_verifier_groq_live.py` (Doradca + Weryfikator) wywołują Groq i wymagają `GROQ_API_KEY` w `.env`. Używają własnej tymczasowej bazy, więc nie wymagają zbudowanego `data/chroma_db/`.
 
 ```bash
 pytest tests/test_diagnosis_groq_live.py -q
+pytest tests/test_tutor_verifier_groq_live.py -q -s   # -s pokazuje wygenerowane wskazówki
 ```
 
 ## Formatowanie i jakość kodu (Ruff)

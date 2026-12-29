@@ -84,7 +84,7 @@ def load_graph() -> tuple[Any, str | None]:
         from src.graph import workflow as wf_module
     except ModuleNotFoundError as exc:
         if exc.name in {"src.graph", "src.graph.workflow"}:
-            warning_msg = "Brak modułu `src.graph.workflow` — uruchomiono tryb podglądu " "samego `interface_node`."
+            warning_msg = "Brak modułu `src.graph.workflow` — uruchomiono tryb podglądu samego `interface_node`."
         else:
             warning_msg = f"Błąd zależności przy imporcie `src.graph.workflow`: {exc}"
     except Exception as exc:
@@ -501,7 +501,7 @@ def render_curator_tab(course_id: str) -> None:
 
         if doc_type == "reference_solution":
             st.caption(
-                "Plik wzorca musi mieć taką samą nazwę jak arkusz zadań (np. `wdwr_zad.pdf`) " "oraz nagłówki zadań w formacie `Z1.`, `Z2.` lub `Zadanie 1.`."
+                "Plik wzorca musi mieć taką samą nazwę jak arkusz zadań (np. `wdwr_zad.pdf`) oraz nagłówki zadań w formacie `Z1.`, `Z2.` lub `Zadanie 1.`."
             )
 
         with st.form("curator_upload_form", border=False):
@@ -534,7 +534,7 @@ def render_curator_tab(course_id: str) -> None:
                             st.session_state["curator_warnings"] = res.get("similar_tasks", [])
                             _set_flash(
                                 "success",
-                                f"Dodano `{pdf_file.name}` do `pending/` " f"(fragmentów: {res['chunks_indexed']}).",
+                                f"Dodano `{pdf_file.name}` do `pending/` (fragmentów: {res['chunks_indexed']}).",
                             )
                         else:
                             updated = update_material(
@@ -553,9 +553,7 @@ def render_curator_tab(course_id: str) -> None:
             new_id = item.get("new_task_id", "?")
             for match in item.get("matches", []):
                 lines.append(
-                    f"- `{new_id}` ↔ `{match.get('task_id')}` "
-                    f"({match.get('source_file')}, {match.get('relation')}, "
-                    f"podobieństwo: {match.get('similarity')})"
+                    f"- `{new_id}` ↔ `{match.get('task_id')}` ({match.get('source_file')}, {match.get('relation')}, podobieństwo: {match.get('similarity')})"
                 )
         st.warning("\n".join(lines))
 
@@ -685,7 +683,7 @@ def render_fipa_log_tab(graph: Any, session_id: str, course_id: str) -> None:
     )
 
     for idx, msg in enumerate(filtered, start=1):
-        title = f"#{idx} | {msg.get('performative')} | " f"{msg.get('sender')} → {msg.get('receiver')} ({msg.get('protocol')})"
+        title = f"#{idx} | {msg.get('performative')} | {msg.get('sender')} → {msg.get('receiver')} ({msg.get('protocol')})"
         with st.expander(title, expanded=expand_all):
             st.code(json.dumps(msg, ensure_ascii=False, indent=2), language="json")
 
